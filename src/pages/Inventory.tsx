@@ -1210,21 +1210,21 @@ export default function Inventory() {
                       
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl font-bold text-accent">{formatCurrency(item.unit_price)}</span>
+                          <span className="text-2xl font-bold text-accent bg-accent/10 px-3 py-1 rounded-lg border-2 border-accent/20">{formatCurrency(item.unit_price)}</span>
                           {getStockStatusBadge(item.current_stock, item.min_stock_level)}
                         </div>
                         
-                        <div className="text-sm text-medium-gray">
-                          <p>Available: {item.current_stock} units</p>
+                        <div className="text-sm text-dark-gray bg-light-cream/50 p-3 rounded-lg border border-cream/30">
+                          <p className="font-semibold text-primary">Available: {item.current_stock} units</p>
                           {item.expiry_date && (
-                            <p>Expires: {new Date(item.expiry_date).toLocaleDateString()}</p>
+                            <p className="text-medium-gray">Expires: {new Date(item.expiry_date).toLocaleDateString()}</p>
                           )}
                         </div>
                         
                         <Button
                           onClick={() => addToCart(item)}
                           disabled={item.current_stock <= 0}
-                          className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] text-accent-foreground shadow-lg"
+                          className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] text-accent-foreground shadow-lg border-2 border-accent/20 hover:border-accent/40"
                         >
                           <ShoppingCart className="mr-2 h-4 w-4" />
                           {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
@@ -1235,10 +1235,10 @@ export default function Inventory() {
                   
                   {filteredItems.length === 0 && (
                     <div className="col-span-full text-center py-8 text-medium-gray">
-                      <div className="flex flex-col items-center gap-2">
-                        <ShoppingCart className="h-12 w-12 text-light-gray" />
-                        <p>No products found</p>
-                        <p className="text-sm">Try adjusting your search or add new inventory items</p>
+                      <div className="flex flex-col items-center gap-2 bg-light-cream/30 p-6 rounded-lg border-2 border-cream/20">
+                        <ShoppingCart className="h-12 w-12 text-accent" />
+                        <p className="font-semibold text-dark-gray">No products found</p>
+                        <p className="text-sm text-medium-gray">Try adjusting your search or add new inventory items</p>
                       </div>
                     </div>
                   )}
@@ -1449,11 +1449,11 @@ export default function Inventory() {
 
       {/* Transaction Dialog */}
       <Dialog open={isTransactionDialogOpen} onOpenChange={setIsTransactionDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md border-2 border-accent/20">
           <form onSubmit={handleTransaction}>
-            <DialogHeader>
-              <DialogTitle>Stock Transaction</DialogTitle>
-              <DialogDescription>
+            <DialogHeader className="bg-gradient-to-r from-accent/10 to-cream/10 border-b-2 border-accent/20 p-6 -m-6 mb-6 rounded-t-lg">
+              <DialogTitle className="text-accent font-bold">Stock Transaction</DialogTitle>
+              <DialogDescription className="text-dark-gray font-medium">
                 Record stock movement for {selectedItem?.name}
               </DialogDescription>
             </DialogHeader>
@@ -1509,11 +1509,11 @@ export default function Inventory() {
                 />
               </div>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsTransactionDialogOpen(false)}>
+            <DialogFooter className="bg-accent/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-accent/20">
+              <Button type="button" variant="outline" onClick={() => setIsTransactionDialogOpen(false)} className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30">
                 Cancel
               </Button>
-              <Button type="submit">Record Transaction</Button>
+              <Button type="submit" className="bg-accent hover:bg-accent/90 text-accent-foreground shadow-lg">Record Transaction</Button>
             </DialogFooter>
           </form>
         </DialogContent>
