@@ -1,4 +1,4 @@
-# Great Naturals Salon Management System - Robots.txt
+# Life Care Salon Management System - Robots.txt
 # Built by Devzora Technologies
 
 User-agent: *
@@ -19,7 +19,7 @@ Allow: /inventory
 Allow: /alerts
 
 # Sitemap location
-Sitemap: https://greatnaturals.com/sitemap.xml
+Sitemap: https://lifecare.com/sitemap.xml
 
 # Crawl delay (optional)
 Crawl-delay: 1

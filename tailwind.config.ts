@@ -61,7 +61,16 @@ export default {
 					'accent-foreground': 'hsl(var(--sidebar-accent-foreground))',
 					border: 'hsl(var(--sidebar-border))',
 					ring: 'hsl(var(--sidebar-ring))'
-				}
+				},
+				// Client's custom color palette
+				'dark-brown': 'hsl(var(--dark-brown))',
+				'light-cream': 'hsl(var(--light-cream))',
+				'cream': 'hsl(var(--cream))',
+				'off-white': 'hsl(var(--off-white))',
+				'light-gray': 'hsl(var(--light-gray))',
+				'medium-gray': 'hsl(var(--medium-gray))',
+				'dark-gray': 'hsl(var(--dark-gray))',
+				'pure-white': 'hsl(var(--pure-white))'
 			},
 			borderRadius: {
 				lg: 'var(--radius)',

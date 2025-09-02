@@ -1,7 +1,7 @@
 # Authentication System Documentation
 
 ## Overview
-The Great Naturals Salon Management System now includes a robust authentication system with email verification and role-based access control.
+The Life Care Salon Management System now includes a robust authentication system with email verification and role-based access control.
 
 ## Features
 

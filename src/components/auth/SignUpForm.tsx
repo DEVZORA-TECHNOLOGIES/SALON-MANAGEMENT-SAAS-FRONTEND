@@ -217,9 +217,8 @@ export function SignUpForm() {
 
       <Button 
         type="submit" 
-        className="w-full" 
+        className="w-full bg-primary border-primary hover:bg-primary/90" 
         disabled={isLoading}
-        style={{ backgroundColor: '#859447', borderColor: '#859447' }}
       >
         {isLoading ? (
           <>

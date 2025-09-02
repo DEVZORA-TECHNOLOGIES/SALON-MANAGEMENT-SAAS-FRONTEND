@@ -723,7 +723,7 @@ export default function Services() {
       toast({
         title: "✅ Service Completed Successfully",
         description: `"${service.service_name}" has been completed and inventory has been updated.`,
-        className: "bg-green-50 border-green-200 text-green-800",
+        className: "bg-accent/20 border-accent/30 text-foreground",
       });
 
       console.log('Service completed successfully');
@@ -766,7 +766,7 @@ export default function Services() {
         title: errorTitle,
         description: errorMessage,
         variant: "destructive",
-        className: "bg-red-50 border-red-200 text-red-800",
+        className: "bg-destructive/10 border-destructive/20 text-destructive",
       });
     }
   };
@@ -824,54 +824,56 @@ export default function Services() {
   const getStatusBadge = (status: string, service: Service) => {
     switch (status) {
       case 'completed':
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200">✓ Completed</Badge>;
+        return <Badge className="bg-accent text-accent-foreground border-accent hover:bg-accent/90 transition-colors">✓ Completed</Badge>;
       case 'pending':
         return (
           <div className="flex items-center gap-2">
-            <Badge className="bg-amber-100 text-amber-800 border-amber-200">⏳ Pending</Badge>
+            <Badge className="bg-medium-gray text-pure-white border-medium-gray">⏳ Pending</Badge>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => handleServiceCompletion(service)}
-              className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 text-xs px-2 py-1 h-6"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs px-2 py-1 h-6 transition-colors"
             >
               ✓ Complete
             </Button>
           </div>
         );
       case 'cancelled':
-        return <Badge className="bg-red-100 text-red-800 border-red-200 hover:bg-red-200">✗ Cancelled</Badge>;
+        return <Badge className="bg-destructive text-destructive-foreground border-destructive hover:bg-destructive/90 transition-colors">✗ Cancelled</Badge>;
       case 'in_progress':
         return (
           <div className="flex items-center gap-2">
-            <Badge className="bg-amber-100 text-amber-800 border-amber-200">🔄 In Progress</Badge>
+            <Badge className="bg-light-gray text-dark-gray border-light-gray">🔄 In Progress</Badge>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => handleServiceCompletion(service)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2 py-1 h-6"
+              className="bg-dark-brown hover:bg-dark-brown/90 text-pure-white text-xs px-2 py-1 h-6 transition-colors"
             >
               ✓ Complete
             </Button>
           </div>
         );
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <Badge className="bg-light-cream text-dark-gray border-light-cream">{status}</Badge>;
     }
   };
 
   const getServiceCategoryBadge = (category: string) => {
     const categoryColors: { [key: string]: string } = {
-      'haircut': 'bg-blue-100 text-blue-800 border-blue-200',
-      'coloring': 'bg-pink-100 text-pink-800 border-pink-200',
-      'styling': 'bg-purple-100 text-purple-800 border-purple-200',
-      'treatment': 'bg-green-100 text-green-800 border-green-200',
-      'extensions': 'bg-orange-100 text-orange-800 border-orange-200',
-      'consultation': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'haircut': 'bg-primary text-primary-foreground border-primary',
+      'coloring': 'bg-accent text-accent-foreground border-accent',
+      'styling': 'bg-dark-brown text-pure-white border-dark-brown',
+      'treatment': 'bg-cream text-dark-gray border-cream',
+      'extensions': 'bg-medium-gray text-pure-white border-medium-gray',
+      'consultation': 'bg-light-gray text-dark-gray border-light-gray',
+      'massage': 'bg-light-cream text-dark-gray border-light-cream',
+      'facial': 'bg-off-white text-dark-gray border-off-white',
     };
     
-    const colorClass = categoryColors[category.toLowerCase()] || 'bg-gray-100 text-gray-800 border-gray-200';
-    return <Badge className={`${colorClass} hover:opacity-80`}>{category}</Badge>;
+    const colorClass = categoryColors[category.toLowerCase()] || 'bg-light-gray text-dark-gray border-light-gray';
+    return <Badge className={`${colorClass} hover:opacity-80 transition-opacity`}>{category}</Badge>;
   };
 
 
@@ -890,10 +892,10 @@ export default function Services() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold tracking-tight text-primary">
             Services
           </h1>
-          <p className="text-muted-foreground">Manage salon services and appointments</p>
+          <p className="text-medium-gray">Manage salon services and appointments</p>
         </div>
         <div className="flex gap-3">
           <Button 
@@ -905,14 +907,14 @@ export default function Services() {
               });
             }}
             variant="outline"
-            className="border-blue-200 text-blue-700 hover:bg-blue-50"
+            className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Refresh
           </Button>
           <Button 
             onClick={() => openDialog()}
-            className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white shadow-lg hover:shadow-xl transition-all duration-200"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all duration-200"
           >
             <Plus className="mr-2 h-4 w-4" />
             New Service
@@ -920,84 +922,84 @@ export default function Services() {
         </div>
       </div>
 
-      <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-blue-50/50">
-        <CardHeader className="bg-gradient-to-r from-blue-50 to-cyan-50 border-b border-blue-100">
-          <CardTitle className="text-blue-800">Service Directory</CardTitle>
-          <CardDescription className="text-blue-600">
+      <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
+        <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+          <CardTitle className="text-primary font-bold">Service Directory</CardTitle>
+          <CardDescription className="text-dark-gray font-medium">
             View and manage all salon services and appointments
           </CardDescription>
           <div className="flex items-center space-x-2">
-            <Search className="h-4 w-4 text-blue-500" />
+            <Search className="h-4 w-4 text-primary" />
             <Input
               placeholder="Search services..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="max-w-sm border-blue-200 focus:border-blue-400 focus:ring-blue-400"
+              className="max-w-sm border-2 border-primary/20 focus:border-primary focus:ring-primary"
             />
           </div>
         </CardHeader>
         <CardContent className="p-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
           ) : (
             <Table>
               <TableHeader>
-                <TableRow className="bg-gradient-to-r from-blue-50 to-cyan-50 hover:bg-gradient-to-r hover:from-blue-100 hover:to-cyan-100">
-                  <TableHead className="text-blue-800 font-semibold">Customer</TableHead>
-                  <TableHead className="text-blue-800 font-semibold">Service</TableHead>
-                  <TableHead className="text-blue-800 font-semibold">Category</TableHead>
-                  <TableHead className="text-blue-800 font-semibold">Staff</TableHead>
-                  <TableHead className="text-blue-800 font-semibold">Status</TableHead>
-                  <TableHead className="text-blue-800 font-semibold">Date & Time</TableHead>
-                                      <TableHead className="text-blue-800 font-semibold">Price</TableHead>
-                    <TableHead className="text-blue-800 font-semibold">Commission Rate</TableHead>
-                    <TableHead className="text-blue-800 font-semibold text-right">Actions</TableHead>
+                <TableRow className="bg-gradient-to-r from-primary/10 to-accent/10 hover:bg-gradient-to-r hover:from-primary/20 hover:to-accent/20 transition-colors">
+                  <TableHead className="text-primary font-bold">Customer</TableHead>
+                  <TableHead className="text-primary font-bold">Service</TableHead>
+                  <TableHead className="text-primary font-bold">Category</TableHead>
+                  <TableHead className="text-primary font-bold">Staff</TableHead>
+                  <TableHead className="text-primary font-bold">Status</TableHead>
+                  <TableHead className="text-primary font-bold">Date & Time</TableHead>
+                                      <TableHead className="text-primary font-bold">Price</TableHead>
+                    <TableHead className="text-primary font-bold">Commission Rate</TableHead>
+                    <TableHead className="text-primary font-bold text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredServices.map((service) => (
-                  <TableRow key={service.id} className="hover:bg-blue-50/50 transition-colors duration-200">
+                  <TableRow key={service.id} className="hover:bg-primary/5 transition-colors duration-200 border-b border-primary/10">
                     <TableCell>
                       <div className="space-y-1">
-                        <div className="font-medium text-gray-900">{service.customers?.name || 'Unknown'}</div>
+                        <div className="font-semibold text-dark-gray">{service.customers?.name || 'Unknown'}</div>
                         {service.customers?.email && (
-                          <div className="text-sm text-gray-500">{service.customers.email}</div>
+                          <div className="text-sm text-medium-gray">{service.customers.email}</div>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-medium text-gray-900">{service.service_name}</TableCell>
+                    <TableCell className="font-semibold text-dark-gray">{service.service_name}</TableCell>
                     <TableCell>
                       {getServiceCategoryBadge(service.service_category)}
                     </TableCell>
                     <TableCell>
                       {service.workers ? (
                         <div className="flex items-center gap-2">
-                          <UserCheck className="h-4 w-4 text-indigo-500" />
-                          <span className="text-sm text-gray-700">{service.workers.name}</span>
+                          <UserCheck className="h-4 w-4 text-primary" />
+                          <span className="text-sm text-dark-gray font-medium">{service.workers.name}</span>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground">-</span>
+                        <span className="text-medium-gray">-</span>
                       )}
                     </TableCell>
                     <TableCell>{getStatusBadge(service.status, service)}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-blue-500" />
-                        <span className="text-sm text-gray-700">{formatDate(service.date_time)}</span>
+                        <Calendar className="h-4 w-4 text-accent" />
+                        <span className="text-sm text-dark-gray font-medium">{formatDate(service.date_time)}</span>
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-emerald-500" />
-                        <span className="font-semibold text-emerald-700">{formatCurrency(service.service_price)}</span>
+                        <DollarSign className="h-4 w-4 text-accent" />
+                        <span className="font-bold text-accent">{formatCurrency(service.service_price)}</span>
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <TrendingUp className="h-4 w-4 text-purple-500" />
-                        <span className="text-sm text-gray-700">
+                        <TrendingUp className="h-4 w-4 text-medium-gray" />
+                        <span className="text-sm text-dark-gray font-medium">
                           {service.commission_rate ? `${service.commission_rate}%` : 'Worker Default'}
                         </span>
                       </div>
@@ -1008,7 +1010,7 @@ export default function Services() {
                           variant="ghost"
                           size="sm"
                           onClick={() => openReceipt(service)}
-                          className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                          className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20"
                         >
                           <Receipt className="h-4 w-4" />
                         </Button>
@@ -1016,7 +1018,7 @@ export default function Services() {
                           variant="ghost"
                           size="sm"
                           onClick={() => openDialog(service)}
-                          className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                          className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20"
                         >
                           <Edit className="h-4 w-4" />
                         </Button>
@@ -1024,7 +1026,7 @@ export default function Services() {
                           variant="ghost"
                           size="sm"
                           onClick={() => handleDelete(service.id)}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -1034,9 +1036,9 @@ export default function Services() {
                 ))}
                 {filteredServices.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={9} className="text-center py-8 text-medium-gray">
                       <div className="flex flex-col items-center gap-2">
-                        <Scissors className="h-12 w-12 text-gray-300" />
+                        <Scissors className="h-12 w-12 text-light-gray" />
                         <p>No services found</p>
                         <p className="text-sm">Start by creating your first service</p>
                       </div>
@@ -1058,27 +1060,27 @@ export default function Services() {
         }
         setIsDialogOpen(open);
       }}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto border-0 shadow-2xl">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto border-2 border-primary/20 shadow-2xl">
           <form onSubmit={handleSubmit}>
-            <DialogHeader className="bg-gradient-to-r from-blue-50 to-cyan-50 p-6 -m-6 mb-6 rounded-t-lg">
-              <DialogTitle className="text-blue-800">
+            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 -m-6 mb-6 rounded-t-lg border-b-2 border-primary/20">
+              <DialogTitle className="text-primary font-bold">
                 {editingService ? "Edit Service" : "Add New Service"}
               </DialogTitle>
-              <DialogDescription className="text-blue-600">
+              <DialogDescription className="text-dark-gray font-medium">
                 {editingService ? "Update service information" : "Create a new service for your salon"}
               </DialogDescription>
             </DialogHeader>
                         <div className="grid gap-6 py-4">
               {/* Customer Selection */}
               <div className="grid gap-2">
-                <Label className="text-gray-700 font-medium">Customer *</Label>
+                <Label className="text-dark-gray font-medium">Customer *</Label>
                 <div className="flex gap-2">
                   <Button
                     type="button"
                     variant={isNewCustomer ? "default" : "outline"}
                     size="sm"
                     onClick={() => setIsNewCustomer(false)}
-                    className={!isNewCustomer ? "bg-blue-600 text-white" : ""}
+                    className={!isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
                   >
                     Existing Customer
                   </Button>
@@ -1087,7 +1089,7 @@ export default function Services() {
                     variant={isNewCustomer ? "default" : "outline"}
                     size="sm"
                     onClick={() => setIsNewCustomer(true)}
-                    className={isNewCustomer ? "bg-blue-600 text-white" : ""}
+                    className={isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
                   >
                     New Customer
                   </Button>
@@ -1096,7 +1098,7 @@ export default function Services() {
 
               {!isNewCustomer ? (
                 <div className="grid gap-2">
-                  <Label htmlFor="customer_id" className="text-gray-700 font-medium">Select Customer *</Label>
+                  <Label htmlFor="customer_id" className="text-dark-gray font-medium">Select Customer *</Label>
                   
                   {/* Searchable Customer Dropdown */}
                   <div className="relative">
@@ -1104,12 +1106,12 @@ export default function Services() {
                       placeholder="Search customers by name or email..."
                       value={customerSearchQuery}
                       onChange={(e) => setCustomerSearchQuery(e.target.value)}
-                      className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                     />
                     
                     {/* Dropdown Results - Only show when searching and no customer selected */}
                     {customerSearchQuery && !formData.customer_id && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                      <div className="absolute z-50 w-full mt-1 bg-pure-white border-2 border-primary/20 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                         {customers
                           .filter(customer => 
                             customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
@@ -1122,12 +1124,12 @@ export default function Services() {
                                 setFormData({ ...formData, customer_id: customer.id });
                                 setCustomerSearchQuery(customer.name); // Show selected customer name
                               }}
-                              className="px-4 py-3 hover:bg-blue-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors duration-150"
+                              className="px-4 py-3 hover:bg-primary/10 cursor-pointer border-b border-primary/10 last:border-b-0 transition-colors duration-150"
                             >
                               <div className="flex flex-col">
-                                <span className="font-medium text-gray-900">{customer.name}</span>
+                                <span className="font-semibold text-dark-gray">{customer.name}</span>
                                 {customer.email && (
-                                  <span className="text-xs text-gray-500">{customer.email}</span>
+                                  <span className="text-xs text-medium-gray">{customer.email}</span>
                                 )}
                               </div>
                             </div>
@@ -1138,7 +1140,7 @@ export default function Services() {
                           customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
                           (customer.email && customer.email.toLowerCase().includes(customerSearchQuery.toLowerCase()))
                         ).length === 0 && (
-                          <div className="px-4 py-3 text-gray-500 text-center">
+                          <div className="px-4 py-3 text-medium-gray text-center">
                             No customers found matching "{customerSearchQuery}"
                           </div>
                         )}
@@ -1147,9 +1149,9 @@ export default function Services() {
                     
                     {/* Selected Customer Display */}
                     {formData.customer_id && (
-                      <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg">
-                        <p className="text-sm text-blue-800">
-                          <span className="font-medium">Selected:</span> {
+                      <div className="mt-2 p-2 bg-primary/10 border-2 border-primary/20 rounded-lg">
+                        <p className="text-sm text-dark-gray">
+                          <span className="font-semibold">Selected:</span> {
                             customers.find(c => c.id === formData.customer_id)?.name || 'Unknown Customer'
                           }
                         </p>
@@ -1158,7 +1160,7 @@ export default function Services() {
                     
                     {/* Search Results Count - Only show when searching and no customer selected */}
                     {customerSearchQuery && !formData.customer_id && (
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-xs text-medium-gray mt-1">
                         {customers.filter(customer => 
                           customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
                           (customer.email && customer.email.toLowerCase().includes(customerSearchQuery.toLowerCase()))
@@ -1170,32 +1172,32 @@ export default function Services() {
               ) : (
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="customer_name" className="text-gray-700 font-medium">Customer Name *</Label>
+                    <Label htmlFor="customer_name" className="text-dark-gray font-medium">Customer Name *</Label>
                     <Input
                       id="customer_name"
                       value={formData.customer_name}
                       onChange={(e) => handleInputChange('customer_name', e.target.value)}
                       required
-                      className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="customer_email" className="text-gray-700 font-medium">Customer Email</Label>
+                    <Label htmlFor="customer_email" className="text-dark-gray font-medium">Customer Email</Label>
                     <Input
                       id="customer_email"
                       type="email"
                       value={formData.customer_email}
                       onChange={(e) => handleInputChange('customer_email', e.target.value)}
-                      className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                     />
                   </div>
                   <div className="grid gap-2 col-span-2">
-                    <Label htmlFor="customer_phone" className="text-gray-700 font-medium">Customer Phone</Label>
+                    <Label htmlFor="customer_phone" className="text-dark-gray font-medium">Customer Phone</Label>
                     <Input
                       id="customer_phone"
                       value={formData.customer_phone}
                       onChange={(e) => handleInputChange('customer_phone', e.target.value)}
-                      className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                     />
                   </div>
                 </div>
@@ -1203,31 +1205,31 @@ export default function Services() {
 
               <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="service_name" className="text-gray-700 font-medium">Service Name *</Label>
+                <Label htmlFor="service_name" className="text-dark-gray font-medium">Service Name *</Label>
                 <Input
                   id="service_name"
                   value={formData.service_name}
                   onChange={(e) => handleInputChange('service_name', e.target.value)}
                   required
-                  className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="service_category" className="text-gray-700 font-medium">Category *</Label>
+                <Label htmlFor="service_category" className="text-dark-gray font-medium">Category *</Label>
                 <Input
                   id="service_category"
                   value={formData.service_category}
                   onChange={(e) => handleInputChange('service_category', e.target.value)}
                   required
                   placeholder="e.g., Haircut, Coloring, Styling"
-                  className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="service_price" className="text-gray-700 font-medium">Price *</Label>
+                <Label htmlFor="service_price" className="text-dark-gray font-medium">Price *</Label>
                 <Input
                   id="service_price"
                   type="number"
@@ -1235,11 +1237,11 @@ export default function Services() {
                   value={formData.service_price}
                   onChange={(e) => handleInputChange('service_price', parseFloat(e.target.value) || 0)}
                   required
-                  className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="commission_rate" className="text-gray-700 font-medium">Commission Rate (%)</Label>
+                  <Label htmlFor="commission_rate" className="text-dark-gray font-medium">Commission Rate (%)</Label>
                   <Input
                     id="commission_rate"
                     type="number"
@@ -1249,7 +1251,7 @@ export default function Services() {
                     value={formData.commission_rate}
                     onChange={(e) => handleInputChange('commission_rate', parseFloat(e.target.value) || 0)}
                     placeholder="Leave empty for worker default"
-                    className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                   />
                   <p className="text-xs text-gray-500">
                     Custom commission rate for this service. If empty, uses worker's default rate.
@@ -1259,12 +1261,12 @@ export default function Services() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="staff_member_id" className="text-gray-700 font-medium">Staff Member</Label>
+                  <Label htmlFor="staff_member_id" className="text-dark-gray font-medium">Staff Member</Label>
                   <Select
                     value={formData.staff_member_id}
                     onValueChange={(value) => setFormData({ ...formData, staff_member_id: value })}
                   >
-                    <SelectTrigger className="border-gray-200 focus:border-blue-400 focus:ring-blue-400">
+                    <SelectTrigger className="border-2 border-primary/20 focus:border-primary focus:ring-primary">
                       <SelectValue placeholder="Select staff member (optional)" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1280,13 +1282,13 @@ export default function Services() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="status" className="text-gray-700 font-medium">Status *</Label>
+                  <Label htmlFor="status" className="text-dark-gray font-medium">Status *</Label>
                   <Select
                     value={formData.status}
                     onValueChange={(value) => setFormData({ ...formData, status: value })}
                     required
                   >
-                    <SelectTrigger className="border-gray-200 focus:border-blue-400 focus:ring-blue-400">
+                    <SelectTrigger className="border-2 border-primary/20 focus:border-primary focus:ring-primary">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1298,14 +1300,14 @@ export default function Services() {
                   </Select>
                 </div>
               <div className="grid gap-2">
-                <Label htmlFor="date_time" className="text-gray-700 font-medium">Date & Time *</Label>
+                <Label htmlFor="date_time" className="text-dark-gray font-medium">Date & Time *</Label>
                 <Input
                   id="date_time"
                   type="datetime-local"
                   value={formData.date_time}
                   onChange={(e) => handleInputChange('date_time', e.target.value)}
                   required
-                  className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
               </div>
@@ -1314,7 +1316,7 @@ export default function Services() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <Label className="text-gray-700 font-medium">Inventory Items Used</Label>
+                    <Label className="text-dark-gray font-medium">Inventory Items Used</Label>
                     {inventoryItems.length === 0 && (
                       <p className="text-sm text-amber-600 mt-1">
                         ⚠️ No inventory items available. Please add items in the Inventory tab first.
@@ -1338,11 +1340,11 @@ export default function Services() {
                   <div className="space-y-3">
                     {/* Table Headers */}
                     <div className="grid grid-cols-12 gap-3 p-3 bg-gray-100 rounded-lg border border-gray-200">
-                      <div className="col-span-4 font-medium text-gray-700">Inventory Item</div>
-                      <div className="col-span-2 font-medium text-gray-700">Quantity</div>
-                      <div className="col-span-2 font-medium text-gray-700">Price</div>
-                      <div className="col-span-2 font-medium text-gray-700">Total</div>
-                      <div className="col-span-2 font-medium text-gray-700">Actions</div>
+                      <div className="col-span-4 font-medium text-dark-gray">Inventory Item</div>
+                      <div className="col-span-2 font-medium text-dark-gray">Quantity</div>
+                      <div className="col-span-2 font-medium text-dark-gray">Price</div>
+                      <div className="col-span-2 font-medium text-dark-gray">Total</div>
+                      <div className="col-span-2 font-medium text-dark-gray">Actions</div>
                     </div>
                                          {serviceProducts.map((product, index) => (
                        <div key={index} className={`grid grid-cols-12 gap-3 p-3 rounded-lg border ${
@@ -1374,7 +1376,7 @@ export default function Services() {
                                }
                              }}
                           >
-                            <SelectTrigger className="border-gray-200 focus:border-blue-400 focus:ring-blue-400">
+                            <SelectTrigger className="border-cream focus:border-primary focus:ring-primary">
                               <SelectValue placeholder="Select inventory item" />
                             </SelectTrigger>
                             <SelectContent>
@@ -1399,7 +1401,7 @@ export default function Services() {
                             value={product.quantity}
                             onChange={(e) => updateServiceProduct(index, 'quantity', parseInt(e.target.value) || 1)}
                             placeholder="Qty"
-                            className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                            className="border-cream focus:border-primary focus:ring-primary"
                           />
                         </div>
                         <div className="col-span-2">
@@ -1409,11 +1411,11 @@ export default function Services() {
                             value={product.price_per_unit}
                             onChange={(e) => updateServiceProduct(index, 'price_per_unit', parseFloat(e.target.value) || 0)}
                             placeholder="Price"
-                            className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                            className="border-cream focus:border-primary focus:ring-primary"
                           />
                         </div>
                         <div className="col-span-2 flex items-center">
-                                                     <span className="text-sm font-medium text-gray-700">
+                                                     <span className="text-sm font-medium text-dark-gray">
                              {formatCurrency(product.quantity * product.price_per_unit)}
                            </span>
                         </div>
@@ -1444,29 +1446,29 @@ export default function Services() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="notes" className="text-gray-700 font-medium">Notes</Label>
+                <Label htmlFor="notes" className="text-dark-gray font-medium">Notes</Label>
                 <Textarea
                   id="notes"
                   value={formData.notes}
                   onChange={(e) => handleInputChange('notes', e.target.value)}
                   placeholder="Additional notes about the service..."
                   rows={3}
-                  className="border-gray-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="border-cream focus:border-primary focus:ring-primary"
                 />
               </div>
             </div>
-            <DialogFooter className="bg-gray-50 p-6 -m-6 mt-6 rounded-b-lg">
+            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20">
               <Button type="button" variant="outline" onClick={() => {
                 setIsDialogOpen(false);
                 setServiceProducts([]);
                 setEditingService(null);
                 resetForm();
-              }} className="border-gray-300">
+              }} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30">
                 Cancel
               </Button>
               <Button 
                 type="submit" 
-                className="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
               >
                 {editingService ? "Update" : "Create"}
               </Button>

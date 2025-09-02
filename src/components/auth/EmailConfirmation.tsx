@@ -91,7 +91,7 @@ export function EmailConfirmation() {
               <Button 
                 onClick={handleSignIn} 
                 className="w-full"
-                style={{ backgroundColor: '#859447', borderColor: '#859447' }}
+                className="bg-primary border-primary hover:bg-primary/90"
               >
                 Go to Sign In
               </Button>
@@ -133,8 +133,7 @@ export function EmailConfirmation() {
           </div>
           <Button 
             onClick={handleSignIn} 
-            className="w-full"
-            style={{ backgroundColor: '#859447', borderColor: '#859447' }}
+            className="w-full bg-primary border-primary hover:bg-primary/90"
           >
             Sign In to Your Account
           </Button>

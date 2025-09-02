@@ -207,28 +207,28 @@ export default function Dashboard() {
   const getActivityIcon = (type: string) => {
     switch (type) {
       case 'customer':
-        return <Users className="h-4 w-4 text-blue-500" />;
+        return <Users className="h-4 w-4 text-primary" />;
       case 'inventory':
-        return <Package className="h-4 w-4 text-green-500" />;
+        return <Package className="h-4 w-4 text-accent" />;
       default:
-        return <Activity className="h-4 w-4 text-gray-500" />;
+        return <Activity className="h-4 w-4 text-secondary" />;
     }
   };
 
   return (
     <div className="container mx-auto p-6 space-y-6">
       {/* Professional Notice */}
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-4 mb-6">
+      <div className="bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 rounded-lg p-4 mb-6 shadow-sm">
         <div className="flex items-start gap-3">
-          <div className="p-2 bg-blue-100 rounded-full">
-            <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="p-2 bg-primary rounded-full shadow-md">
+            <svg className="w-5 h-5 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
           <div className="flex-1">
-            <h3 className="text-sm font-semibold text-blue-900 mb-1">System Updates & Maintenance</h3>
-            <p className="text-sm text-blue-700 leading-relaxed">
-              This system is actively maintained and enhanced by <strong>Our Team</strong>. 
+            <h3 className="text-sm font-semibold text-dark-gray mb-1">System Updates & Maintenance</h3>
+            <p className="text-sm text-medium-gray leading-relaxed">
+              This system is actively maintained and enhanced by <strong className="text-primary">Devzora Technologies</strong>. 
               Future updates will include new features, security improvements, and performance optimizations. 
               For technical support or feature requests, please contact our development team.
             </p>
@@ -238,75 +238,75 @@ export default function Dashboard() {
 
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-600">Welcome to your salon management dashboard</p>
+          <h1 className="text-3xl font-bold tracking-tight text-primary">Dashboard</h1>
+          <p className="text-medium-gray">Welcome to your salon management dashboard</p>
         </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-0 shadow-lg bg-gradient-to-br from-blue-50 to-indigo-50 hover:shadow-xl transition-all duration-300">
+        <Card className="border-2 border-primary/30 shadow-lg bg-gradient-to-br from-pure-white to-primary/10 hover:shadow-xl hover:border-primary/50 transition-all duration-300">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-blue-800">Total Customers</CardTitle>
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Users className="h-4 w-4 text-blue-600" />
+            <CardTitle className="text-sm font-semibold text-dark-gray">Total Customers</CardTitle>
+            <div className="p-2 bg-primary rounded-lg shadow-md">
+              <Users className="h-4 w-4 text-primary-foreground" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-blue-900">
+            <div className="text-3xl font-bold text-primary">
               {isLoading ? "..." : stats.totalCustomers}
             </div>
-            <p className="text-xs text-blue-600 font-medium">
+            <p className="text-xs text-dark-gray font-semibold">
               Active customer profiles
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-lg bg-gradient-to-br from-emerald-50 to-teal-50 hover:shadow-xl transition-all duration-300">
+        <Card className="border-2 border-accent/30 shadow-lg bg-gradient-to-br from-pure-white to-accent/10 hover:shadow-xl hover:border-accent/50 transition-all duration-300">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-emerald-800">Active Workers</CardTitle>
-            <div className="p-2 bg-emerald-100 rounded-lg">
-              <UserCheck className="h-4 w-4 text-emerald-600" />
+            <CardTitle className="text-sm font-semibold text-dark-gray">Active Workers</CardTitle>
+            <div className="p-2 bg-accent rounded-lg shadow-md">
+              <UserCheck className="h-4 w-4 text-accent-foreground" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-emerald-900">
+            <div className="text-3xl font-bold text-accent">
               {isLoading ? "..." : stats.totalWorkers}
             </div>
-            <p className="text-xs text-emerald-600 font-medium">
+            <p className="text-xs text-dark-gray font-semibold">
               Registered staff members
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-lg bg-gradient-to-br from-amber-50 to-orange-50 hover:shadow-xl transition-all duration-300">
+        <Card className="border-2 border-medium-gray/30 shadow-lg bg-gradient-to-br from-pure-white to-medium-gray/10 hover:shadow-xl hover:border-medium-gray/50 transition-all duration-300">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-amber-800">Low Stock Items</CardTitle>
-            <div className="p-2 bg-amber-100 rounded-lg">
-              <Package className="h-4 w-4 text-amber-600" />
+            <CardTitle className="text-sm font-semibold text-dark-gray">Low Stock Items</CardTitle>
+            <div className="p-2 bg-medium-gray rounded-lg shadow-md">
+              <Package className="h-4 w-4 text-pure-white" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-amber-900">
+            <div className="text-3xl font-bold text-medium-gray">
               {isLoading ? "..." : stats.lowStockItems}
             </div>
-            <p className="text-xs text-amber-600 font-medium">
+            <p className="text-xs text-dark-gray font-semibold">
               Need immediate attention
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-lg bg-gradient-to-br from-red-50 to-pink-50 hover:shadow-xl transition-all duration-300">
+        <Card className="border-2 border-destructive/30 shadow-lg bg-gradient-to-br from-pure-white to-destructive/10 hover:shadow-xl hover:border-destructive/50 transition-all duration-300">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-red-800">Active Alerts</CardTitle>
-            <div className="p-2 bg-red-100 rounded-lg">
-              <AlertTriangle className="h-4 w-4 text-red-600" />
+            <CardTitle className="text-sm font-semibold text-dark-gray">Active Alerts</CardTitle>
+            <div className="p-2 bg-destructive rounded-lg shadow-md">
+              <AlertTriangle className="h-4 w-4 text-destructive-foreground" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-red-900">
+            <div className="text-3xl font-bold text-destructive">
               {isLoading ? "..." : stats.unreadAlerts}
             </div>
-            <p className="text-xs text-red-600 font-medium">
+            <p className="text-xs text-dark-gray font-semibold">
               {stats.criticalAlerts} critical alerts
             </p>
           </CardContent>
@@ -314,13 +314,13 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-3">
-        <Card className="md:col-span-2 border-0 shadow-lg bg-gradient-to-br from-white to-gray-50/50">
-          <CardHeader className="bg-gradient-to-r from-indigo-50 to-purple-50 border-b border-indigo-100">
-            <CardTitle className="text-indigo-800 flex items-center gap-2">
-              <Activity className="h-5 w-5 text-indigo-600" />
+        <Card className="md:col-span-2 border-2 border-primary/20 shadow-lg bg-gradient-to-br from-pure-white to-primary/10">
+          <CardHeader className="bg-gradient-to-r from-primary/20 to-accent/20 border-b-2 border-primary/30">
+            <CardTitle className="text-primary flex items-center gap-2 font-bold">
+              <Activity className="h-5 w-5 text-primary" />
               Recent Activities
             </CardTitle>
-            <CardDescription className="text-indigo-600">
+            <CardDescription className="text-dark-gray font-medium">
               Latest updates and activities from your salon
             </CardDescription>
           </CardHeader>
@@ -330,22 +330,22 @@ export default function Dashboard() {
                 {[1, 2, 3].map(i => (
                   <div key={i} className="flex items-center justify-between animate-pulse">
                     <div className="flex items-center gap-3">
-                      <div className="h-4 w-4 bg-indigo-200 rounded-full"></div>
-                      <div className="h-4 bg-indigo-200 rounded w-3/4"></div>
+                      <div className="h-4 w-4 bg-light-gray rounded-full"></div>
+                      <div className="h-4 bg-light-gray rounded w-3/4"></div>
                     </div>
-                    <div className="h-6 bg-indigo-200 rounded-full w-20"></div>
+                    <div className="h-6 bg-light-gray rounded-full w-20"></div>
                   </div>
                 ))}
               </div>
             ) : stats.recentActivities.length > 0 ? (
               <div className="space-y-4 transition-all duration-300 ease-in-out">
                 {stats.recentActivities.slice(0, showAllActivities ? stats.recentActivities.length : 5).map((activity) => (
-                  <div key={activity.id} className="flex items-center justify-between p-3 bg-white rounded-lg border border-indigo-100 hover:bg-indigo-50 transition-colors duration-200">
+                  <div key={activity.id} className="flex items-center justify-between p-3 bg-pure-white rounded-lg border-2 border-primary/20 hover:bg-primary/10 hover:border-primary/40 transition-all duration-200 shadow-sm">
                     <div className="flex items-center gap-3">
                       {getActivityIcon(activity.type)}
-                      <p className="text-sm text-gray-700 font-medium">{activity.message}</p>
+                      <p className="text-sm text-dark-gray font-semibold">{activity.message}</p>
                     </div>
-                    <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 hover:bg-indigo-200">
+                    <Badge className="bg-accent/30 text-accent border-2 border-accent/50 hover:bg-accent/40 font-semibold shadow-sm">
                       {activity.time}
                     </Badge>
                   </div>
@@ -353,10 +353,10 @@ export default function Dashboard() {
                 
                 {/* View More Footer */}
                 {stats.totalActivities > 5 && (
-                  <div className="border-t border-indigo-100 pt-4 mt-4">
+                  <div className="border-t border-primary/20 pt-4 mt-4">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-sm text-indigo-600">
-                        <Activity className="h-4 w-4" />
+                      <div className="flex items-center gap-2 text-sm text-medium-gray">
+                        <Activity className="h-4 w-4 text-primary" />
                         <span className="font-medium">
                           {showAllActivities 
                             ? `Showing all ${stats.totalActivities} activities` 
@@ -368,7 +368,7 @@ export default function Dashboard() {
                         <Button 
                           variant="outline" 
                           size="sm" 
-                          className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300"
+                          className="border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"
                           onClick={() => setShowAllActivities(!showAllActivities)}
                         >
                           {showAllActivities ? 'Show Less' : 'Show More'}
@@ -376,7 +376,7 @@ export default function Dashboard() {
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className="text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50"
+                          className="text-accent hover:text-accent/80 hover:bg-accent/10"
                           asChild
                         >
                           <a href="/activities" className="text-sm font-medium">
@@ -390,63 +390,63 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="text-center py-8">
-                <Activity className="h-12 w-12 mx-auto mb-4 text-indigo-300" />
-                <p className="text-indigo-600 font-medium">No recent activities</p>
-                <p className="text-sm text-indigo-500">Activities will appear here as they happen</p>
+                <Activity className="h-12 w-12 mx-auto mb-4 text-light-gray" />
+                <p className="text-medium-gray font-medium">No recent activities</p>
+                <p className="text-sm text-medium-gray">Activities will appear here as they happen</p>
               </div>
             )}
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-emerald-50/50">
-          <CardHeader className="bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-emerald-100">
-            <CardTitle className="text-emerald-800 flex items-center gap-2">
-              <DollarSign className="h-5 w-5 text-emerald-600" />
+        <Card className="border-2 border-accent/30 shadow-lg bg-gradient-to-br from-pure-white to-accent/10">
+          <CardHeader className="bg-gradient-to-r from-accent/20 to-cream/20 border-b-2 border-accent/30">
+            <CardTitle className="text-accent flex items-center gap-2 font-bold">
+              <DollarSign className="h-5 w-5 text-accent" />
               Inventory Value
             </CardTitle>
-            <CardDescription className="text-emerald-600">
+            <CardDescription className="text-dark-gray font-medium">
               Total stock value and quick actions
             </CardDescription>
           </CardHeader>
           <CardContent className="p-6">
             <div className="space-y-6">
-                              <div className="text-center p-4 bg-emerald-100 rounded-lg">
-                  <div className="text-3xl font-bold text-emerald-900">
+                              <div className="text-center p-4 bg-accent/30 rounded-lg border-2 border-accent shadow-md">
+                  <div className="text-3xl font-bold text-accent">
                     {isLoading ? "..." : formatCurrency(stats.totalInventoryValue)}
                   </div>
-                  <p className="text-sm text-emerald-700 font-medium">Current stock value</p>
+                  <p className="text-sm text-dark-gray font-semibold">Current stock value</p>
                 </div>
               <div className="space-y-3">
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-300" 
+                  className="w-full justify-start border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30" 
                   asChild
                 >
                   <a href="/customers">
-                    <Users className="mr-2 h-4 w-4 text-emerald-600" />
+                    <Users className="mr-2 h-4 w-4 text-primary" />
                     Manage Customers
                   </a>
                 </Button>
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-300"
+                  className="w-full justify-start border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30"
                   asChild
                 >
                   <a href="/inventory">
-                    <Package className="mr-2 h-4 w-4 text-emerald-600" />
+                    <Package className="mr-2 h-4 w-4 text-accent" />
                     Check Inventory
                   </a>
                 </Button>
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-300"
+                  className="w-full justify-start border-destructive/20 text-destructive hover:bg-destructive/10 hover:border-destructive/30"
                   asChild
                 >
                   <a href="/alerts">
-                    <AlertTriangle className="mr-2 h-4 w-4 text-emerald-600" />
+                    <AlertTriangle className="mr-2 h-4 w-4 text-destructive" />
                     View Alerts
                   </a>
                 </Button>
@@ -458,47 +458,47 @@ export default function Dashboard() {
 
       {/* Quick Stats Row */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-0 shadow-md bg-gradient-to-r from-purple-50 to-pink-50">
+        <Card className="border-2 border-primary/30 shadow-md bg-gradient-to-r from-primary/10 to-primary/20 hover:shadow-lg transition-all duration-300">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
                               <div>
-                  <p className="text-sm font-medium text-purple-700">Today's Revenue</p>
-                  <p className="text-2xl font-bold text-purple-900">
+                  <p className="text-sm font-semibold text-dark-gray">Today's Revenue</p>
+                  <p className="text-2xl font-bold text-primary">
                     {isLoading ? "..." : formatCurrency(stats.todayRevenue)}
                   </p>
                 </div>
-              <TrendingUp className="h-8 w-8 text-purple-500" />
+              <TrendingUp className="h-8 w-8 text-primary" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-md bg-gradient-to-r from-blue-50 to-cyan-50">
+        <Card className="border-2 border-accent/30 shadow-md bg-gradient-to-r from-accent/10 to-accent/20 hover:shadow-lg transition-all duration-300">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <p className="text-sm font-medium text-blue-700">Appointments</p>
-                  <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-amber-100 text-amber-800 rounded-full border border-amber-200">
-                    <div className="w-2 h-2 bg-amber-400 rounded-full animate-pulse"></div>
+                  <p className="text-sm font-semibold text-dark-gray">Appointments</p>
+                  <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-accent/30 text-accent rounded-full border-2 border-accent/50">
+                    <div className="w-2 h-2 bg-accent rounded-full animate-pulse"></div>
                     Future Update
                   </span>
                 </div>
-                <p className="text-2xl font-bold text-blue-900">0</p>
-                <p className="text-xs text-blue-600 mt-1">Coming soon </p>
+                <p className="text-2xl font-bold text-accent">0</p>
+                <p className="text-xs text-dark-gray mt-1 font-semibold">Coming soon </p>
               </div>
-              <Calendar className="h-8 w-8 text-blue-500" />
+              <Calendar className="h-8 w-8 text-accent" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-md bg-gradient-to-r from-green-50 to-emerald-50">
+        <Card className="border-2 border-cream/30 shadow-md bg-gradient-to-r from-cream/10 to-cream/20 hover:shadow-lg transition-all duration-300">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-green-700">System Status</p>
-                <p className="text-2xl font-bold text-green-900">Online</p>
+                <p className="text-sm font-semibold text-dark-gray">System Status</p>
+                <p className="text-2xl font-bold text-dark-gray">Online</p>
               </div>
-              <Zap className="h-8 w-8 text-green-500" />
+              <Zap className="h-8 w-8 text-cream" />
             </div>
           </CardContent>
         </Card>

@@ -258,41 +258,46 @@ export default function Customers() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'completed':
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200">✓ Completed</Badge>;
+        return <Badge className="bg-accent text-accent-foreground border-accent hover:bg-accent/90 transition-colors">✓ Completed</Badge>;
       case 'pending':
-        return <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-200">⏳ Pending</Badge>;
+        return <Badge className="bg-medium-gray text-pure-white border-medium-gray hover:bg-medium-gray/90 transition-colors">⏳ Pending</Badge>;
       case 'cancelled':
-        return <Badge className="bg-red-100 text-red-800 border-red-200 hover:bg-red-200">✗ Cancelled</Badge>;
+        return <Badge className="bg-destructive text-destructive-foreground border-destructive hover:bg-destructive/90 transition-colors">✗ Cancelled</Badge>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <Badge className="bg-light-cream text-dark-gray border-light-cream">{status}</Badge>;
     }
   };
 
   const getHairTypeBadge = (hairType: string) => {
     const hairTypeColors: { [key: string]: string } = {
-      'curly': 'bg-purple-100 text-purple-800 border-purple-200',
-      'straight': 'bg-blue-100 text-blue-800 border-blue-200',
-      'wavy': 'bg-teal-100 text-teal-800 border-teal-200',
-      'coily': 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      'textured': 'bg-pink-100 text-pink-800 border-pink-200',
+      'curly': 'bg-primary text-primary-foreground border-primary',
+      'straight': 'bg-accent text-accent-foreground border-accent',
+      'wavy': 'bg-dark-brown text-pure-white border-dark-brown',
+      'coily': 'bg-cream text-dark-gray border-cream',
+      'textured': 'bg-medium-gray text-pure-white border-medium-gray',
+      'fine': 'bg-light-gray text-dark-gray border-light-gray',
+      'thick': 'bg-light-cream text-dark-gray border-light-cream',
+      'thin': 'bg-off-white text-dark-gray border-off-white',
     };
     
-    const colorClass = hairTypeColors[hairType.toLowerCase()] || 'bg-gray-100 text-gray-800 border-gray-200';
-    return <Badge className={`${colorClass} hover:opacity-80`}>{hairType}</Badge>;
+    const colorClass = hairTypeColors[hairType.toLowerCase()] || 'bg-light-gray text-dark-gray border-light-gray';
+    return <Badge className={`${colorClass} hover:opacity-80 transition-opacity`}>{hairType}</Badge>;
   };
 
   const getServiceCategoryBadge = (category: string) => {
     const categoryColors: { [key: string]: string } = {
-      'haircut': 'bg-blue-100 text-blue-800 border-blue-200',
-      'coloring': 'bg-pink-100 text-pink-800 border-pink-200',
-      'styling': 'bg-purple-100 text-purple-800 border-purple-200',
-      'treatment': 'bg-green-100 text-green-800 border-green-200',
-      'extensions': 'bg-orange-100 text-orange-800 border-orange-200',
-      'consultation': 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      'haircut': 'bg-primary text-primary-foreground border-primary',
+      'coloring': 'bg-accent text-accent-foreground border-accent',
+      'styling': 'bg-dark-brown text-pure-white border-dark-brown',
+      'treatment': 'bg-cream text-dark-gray border-cream',
+      'extensions': 'bg-medium-gray text-pure-white border-medium-gray',
+      'consultation': 'bg-light-gray text-dark-gray border-light-gray',
+      'massage': 'bg-light-cream text-dark-gray border-light-cream',
+      'facial': 'bg-off-white text-dark-gray border-off-white',
     };
     
-    const colorClass = categoryColors[category.toLowerCase()] || 'bg-gray-100 text-gray-800 border-gray-200';
-    return <Badge className={`${colorClass} hover:opacity-80`}>{category}</Badge>;
+    const colorClass = categoryColors[category.toLowerCase()] || 'bg-light-gray text-dark-gray border-light-gray';
+    return <Badge className={`${colorClass} hover:opacity-80 transition-opacity`}>{category}</Badge>;
   };
 
 
@@ -311,14 +316,14 @@ export default function Customers() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold tracking-tight text-primary">
             Customers
           </h1>
-          <p className="text-muted-foreground">Manage your salon customers and view their service history</p>
+          <p className="text-medium-gray">Manage your salon customers and view their service history</p>
         </div>
         <Button 
           onClick={() => openDialog()}
-          className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-lg hover:shadow-xl transition-all duration-200"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all duration-200"
         >
           <Plus className="mr-2 h-4 w-4" />
           Add Customer
@@ -326,21 +331,21 @@ export default function Customers() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 bg-gray-100 p-1">
+        <TabsList className="grid w-full grid-cols-3 bg-cream p-1 border border-cream">
           <TabsTrigger 
             value="customers" 
-            className="data-[state=active]:bg-white data-[state=active]:text-purple-600 data-[state=active]:shadow-sm"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg data-[state=active]:font-semibold data-[state=inactive]:text-dark-gray data-[state=inactive]:hover:bg-light-cream"
           >
             Customer Directory
           </TabsTrigger>
           <TabsTrigger 
             value="history" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-white data-[state=active]:text-purple-600 data-[state=active]:shadow-sm disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg data-[state=active]:font-semibold data-[state=inactive]:text-dark-gray data-[state=inactive]:hover:bg-light-cream disabled:opacity-50"
           >
             Service History
             {selectedCustomer && (
-              <span className="ml-2 text-xs text-purple-500 font-medium">
+              <span className="ml-2 text-xs text-accent font-medium">
                 ({selectedCustomer.name})
               </span>
             )}
@@ -348,11 +353,11 @@ export default function Customers() {
           <TabsTrigger 
             value="products" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-white data-[state=active]:text-purple-600 data-[state=active]:shadow-sm disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg data-[state=active]:font-semibold data-[state=inactive]:text-dark-gray data-[state=inactive]:hover:bg-light-cream disabled:opacity-50"
           >
             Product History
             {selectedCustomer && (
-              <span className="ml-2 text-xs text-purple-500 font-medium">
+              <span className="ml-2 text-xs text-accent font-medium">
                 ({selectedCustomer.name})
               </span>
             )}
@@ -360,58 +365,58 @@ export default function Customers() {
         </TabsList>
 
         <TabsContent value="customers" className="mt-6">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-gray-50/50">
-            <CardHeader className="bg-gradient-to-r from-purple-50 to-pink-50 border-b border-purple-100">
-              <CardTitle className="text-purple-800">Customer Directory</CardTitle>
-              <CardDescription className="text-purple-600">
+          <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+              <CardTitle className="text-primary font-bold">Customer Directory</CardTitle>
+              <CardDescription className="text-dark-gray font-medium">
                 View and manage all your customers. Click on a customer to view their service history.
               </CardDescription>
               <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-purple-500" />
+                <Search className="h-4 w-4 text-primary" />
                 <Input
                   placeholder="Search customers..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="max-w-sm border-purple-200 focus:border-purple-400 focus:ring-purple-400"
+                  className="max-w-sm border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
             </CardHeader>
             <CardContent className="p-6">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-gradient-to-r from-purple-50 to-pink-50 hover:bg-gradient-to-r hover:from-purple-100 hover:to-pink-100">
-                      <TableHead className="text-purple-800 font-semibold">Name</TableHead>
-                      <TableHead className="text-purple-800 font-semibold">Contact</TableHead>
-                      <TableHead className="text-purple-800 font-semibold">Hair Type</TableHead>
-                      <TableHead className="text-purple-800 font-semibold">Style Preference</TableHead>
-                      <TableHead className="text-purple-800 font-semibold">Member Since</TableHead>
-                      <TableHead className="text-purple-800 font-semibold text-right">Actions</TableHead>
+                    <TableRow className="bg-gradient-to-r from-primary/10 to-accent/10 hover:bg-gradient-to-r hover:from-primary/20 hover:to-accent/20 transition-colors">
+                      <TableHead className="text-primary font-bold">Name</TableHead>
+                      <TableHead className="text-primary font-bold">Contact</TableHead>
+                      <TableHead className="text-primary font-bold">Hair Type</TableHead>
+                      <TableHead className="text-primary font-bold">Style Preference</TableHead>
+                      <TableHead className="text-primary font-bold">Member Since</TableHead>
+                      <TableHead className="text-primary font-bold text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredCustomers.map((customer) => (
                       <TableRow 
                         key={customer.id} 
-                        className="cursor-pointer hover:bg-gradient-to-r hover:from-purple-50 hover:to-pink-50 transition-all duration-200 border-l-4 border-l-transparent hover:border-l-purple-400"
+                        className="cursor-pointer hover:bg-primary/5 transition-all duration-200 border-b border-primary/10 hover:border-b-primary/20"
                         onClick={() => handleCustomerSelect(customer)}
                       >
-                        <TableCell className="font-medium text-gray-900">{customer.name}</TableCell>
+                        <TableCell className="font-semibold text-dark-gray">{customer.name}</TableCell>
                         <TableCell>
                           <div className="space-y-1">
                             {customer.email && (
-                              <div className="text-sm text-gray-600 flex items-center gap-2">
-                                <Mail className="h-3 w-3 text-blue-500" />
+                              <div className="text-sm text-medium-gray flex items-center gap-2">
+                                <Mail className="h-3 w-3 text-primary" />
                                 {customer.email}
                               </div>
                             )}
                             {customer.phone && (
-                              <div className="text-sm text-gray-700 flex items-center gap-2">
-                                <Phone className="h-3 w-3 text-green-500" />
+                              <div className="text-sm text-dark-gray flex items-center gap-2">
+                                <Phone className="h-3 w-3 text-accent" />
                                 {customer.phone}
                               </div>
                             )}
@@ -421,21 +426,21 @@ export default function Customers() {
                           {customer.hair_type ? (
                             getHairTypeBadge(customer.hair_type)
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {customer.style_preference ? (
                             <div className="flex items-center gap-2">
-                              <Scissors className="h-3 w-3 text-purple-500" />
-                              <span className="text-sm text-gray-700">{customer.style_preference}</span>
+                              <Scissors className="h-3 w-3 text-accent" />
+                              <span className="text-sm text-dark-gray font-medium">{customer.style_preference}</span>
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell>
-                          <span className="text-sm text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
+                          <span className="text-sm text-dark-gray bg-primary/10 px-2 py-1 rounded-full border border-primary/20">
                             {new Date(customer.created_at).toLocaleDateString()}
                           </span>
                         </TableCell>
@@ -448,7 +453,7 @@ export default function Customers() {
                                 e.stopPropagation();
                                 openDialog(customer);
                               }}
-                              className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                              className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20"
                             >
                               <Edit className="h-4 w-4" />
                             </Button>
@@ -459,7 +464,7 @@ export default function Customers() {
                                 e.stopPropagation();
                                 handleDelete(customer.id);
                               }}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -469,9 +474,9 @@ export default function Customers() {
                     ))}
                     {filteredCustomers.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={6} className="text-center py-8 text-medium-gray">
                           <div className="flex flex-col items-center gap-2">
-                            <User className="h-12 w-12 text-gray-300" />
+                            <User className="h-12 w-12 text-light-gray" />
                             <p>No customers found</p>
                             <p className="text-sm">Start by adding your first customer</p>
                           </div>
@@ -488,22 +493,22 @@ export default function Customers() {
         <TabsContent value="history" className="mt-6">
           {selectedCustomer && (
             <div className="space-y-6">
-              <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-blue-50/50">
-                <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100">
+              <Card className="border-2 border-accent/10 shadow-lg bg-gradient-to-br from-pure-white to-accent/5">
+                <CardHeader className="bg-gradient-to-r from-accent/10 to-cream/10 border-b-2 border-accent/20">
                   <div className="flex items-center justify-between">
                     <div>
-                      <CardTitle className="flex items-center gap-2 text-blue-800">
-                        <History className="h-5 w-5 text-blue-600" />
+                      <CardTitle className="flex items-center gap-2 text-accent font-bold">
+                        <History className="h-5 w-5 text-accent" />
                         Service History - {selectedCustomer.name}
                       </CardTitle>
-                      <CardDescription className="text-blue-600">
+                      <CardDescription className="text-dark-gray font-medium">
                         Complete service history and preferences for this customer
                       </CardDescription>
                     </div>
                     <Button 
                       variant="outline" 
                       onClick={() => setActiveTab("customers")}
-                      className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300"
+                      className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"
                     >
                       Back to Customers
                     </Button>
@@ -511,40 +516,40 @@ export default function Customers() {
                 </CardHeader>
                 <CardContent className="p-6">
                   <div className="grid gap-6 md:grid-cols-3">
-                    <div className="space-y-3 p-4 bg-blue-50 rounded-lg border border-blue-100">
-                      <div className="text-sm font-semibold text-blue-800 flex items-center gap-2">
-                        <Mail className="h-4 w-4" />
+                    <div className="space-y-3 p-4 bg-primary/10 rounded-lg border-2 border-primary/20">
+                      <div className="text-sm font-semibold text-dark-gray flex items-center gap-2">
+                        <Mail className="h-4 w-4 text-primary" />
                         Contact Information
                       </div>
                       <div className="space-y-2">
                         {selectedCustomer.email && (
-                          <div className="text-sm text-blue-700">{selectedCustomer.email}</div>
+                          <div className="text-sm text-medium-gray">{selectedCustomer.email}</div>
                         )}
                         {selectedCustomer.phone && (
-                          <div className="text-sm text-blue-700">{selectedCustomer.phone}</div>
+                          <div className="text-sm text-medium-gray">{selectedCustomer.phone}</div>
                         )}
                       </div>
                     </div>
-                    <div className="space-y-3 p-4 bg-purple-50 rounded-lg border border-purple-100">
-                      <div className="text-sm font-semibold text-purple-800 flex items-center gap-2">
-                        <Palette className="h-4 w-4" />
+                    <div className="space-y-3 p-4 bg-accent/10 rounded-lg border-2 border-accent/20">
+                      <div className="text-sm font-semibold text-dark-gray flex items-center gap-2">
+                        <Palette className="h-4 w-4 text-accent" />
                         Hair Profile
                       </div>
                       <div className="space-y-2">
                         {selectedCustomer.hair_type && (
-                          <div className="text-sm text-purple-700">{selectedCustomer.hair_type}</div>
+                          <div className="text-sm text-medium-gray">{selectedCustomer.hair_type}</div>
                         )}
                         {selectedCustomer.style_preference && (
-                          <div className="text-sm text-purple-700">{selectedCustomer.style_preference}</div>
+                          <div className="text-sm text-medium-gray">{selectedCustomer.style_preference}</div>
                         )}
                       </div>
                     </div>
-                    <div className="space-y-3 p-4 bg-green-50 rounded-lg border border-green-100">
-                      <div className="text-sm font-semibold text-green-800 flex items-center gap-2">
-                        <Scissors className="h-4 w-4" />
+                    <div className="space-y-3 p-4 bg-cream/20 rounded-lg border-2 border-cream/30">
+                      <div className="text-sm font-semibold text-dark-gray flex items-center gap-2">
+                        <Scissors className="h-4 w-4 text-dark-brown" />
                         Notes
                       </div>
-                      <div className="text-sm text-green-700">
+                      <div className="text-sm text-medium-gray">
                         {selectedCustomer.notes || "No notes available"}
                       </div>
                     </div>
@@ -552,66 +557,66 @@ export default function Customers() {
                 </CardContent>
               </Card>
 
-              <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-emerald-50/50">
-                <CardHeader className="bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-emerald-100">
-                  <CardTitle className="text-emerald-800">Service Records</CardTitle>
-                  <CardDescription className="text-emerald-600">
+              <Card className="border-2 border-cream/20 shadow-lg bg-gradient-to-br from-pure-white to-cream/10">
+                <CardHeader className="bg-gradient-to-r from-cream/10 to-light-cream/10 border-b-2 border-cream/20">
+                  <CardTitle className="text-dark-gray font-bold">Service Records</CardTitle>
+                  <CardDescription className="text-dark-gray font-medium">
                     All services performed for this customer
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-6">
                   {isHistoryLoading ? (
                     <div className="flex items-center justify-center py-8">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                     </div>
                   ) : serviceHistory.length > 0 ? (
                     <Table>
                       <TableHeader>
-                        <TableRow className="bg-gradient-to-r from-emerald-50 to-teal-50 hover:bg-gradient-to-r hover:from-emerald-100 hover:to-teal-100">
-                          <TableHead className="text-emerald-800 font-semibold">Date & Time</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Service</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Category</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Staff Member</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Status</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Amount</TableHead>
-                          <TableHead className="text-emerald-800 font-semibold">Notes</TableHead>
+                        <TableRow className="bg-gradient-to-r from-cream/10 to-light-cream/10 hover:bg-gradient-to-r hover:from-cream/20 hover:to-light-cream/20 transition-colors">
+                          <TableHead className="text-dark-gray font-bold">Date & Time</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Service</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Category</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Staff Member</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Status</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Amount</TableHead>
+                          <TableHead className="text-dark-gray font-bold">Notes</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {serviceHistory.map((service) => (
-                          <TableRow key={service.id} className="hover:bg-emerald-50/50 transition-colors duration-200">
+                          <TableRow key={service.id} className="hover:bg-cream/10 transition-colors duration-200 border-b border-cream/10">
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                <Calendar className="h-4 w-4 text-emerald-500" />
-                                <span className="text-sm text-gray-700">{formatDate(service.date_time)}</span>
+                                <Calendar className="h-4 w-4 text-primary" />
+                                <span className="text-sm text-dark-gray font-medium">{formatDate(service.date_time)}</span>
                               </div>
                             </TableCell>
-                            <TableCell className="font-medium text-gray-900">{service.service_name}</TableCell>
+                            <TableCell className="font-semibold text-dark-gray">{service.service_name}</TableCell>
                             <TableCell>
                               {getServiceCategoryBadge(service.service_category)}
                             </TableCell>
                             <TableCell>
                               {service.staff_member ? (
                                 <div className="flex items-center gap-2">
-                                  <User className="h-4 w-4 text-indigo-500" />
-                                  <span className="text-sm text-gray-700">{service.staff_member.name}</span>
+                                  <User className="h-4 w-4 text-accent" />
+                                  <span className="text-sm text-dark-gray font-medium">{service.staff_member.name}</span>
                                 </div>
                               ) : (
-                                <span className="text-muted-foreground">-</span>
+                                <span className="text-medium-gray">-</span>
                               )}
                             </TableCell>
                             <TableCell>{getStatusBadge(service.status)}</TableCell>
                             <TableCell>
                               <div className="flex items-center gap-2">
-                                <DollarSign className="h-4 w-4 text-emerald-500" />
-                                <span className="font-semibold text-emerald-700">{formatCurrency(service.service_price)}</span>
+                                <DollarSign className="h-4 w-4 text-accent" />
+                                <span className="font-bold text-accent">{formatCurrency(service.service_price)}</span>
                               </div>
                             </TableCell>
                             <TableCell>
                               {service.notes ? (
-                                <span className="text-sm text-gray-600 bg-gray-100 px-2 py-1 rounded">{service.notes}</span>
+                                <span className="text-sm text-medium-gray bg-cream/20 px-2 py-1 rounded border border-cream/30">{service.notes}</span>
                               ) : (
-                                <span className="text-muted-foreground">-</span>
+                                <span className="text-medium-gray">-</span>
                               )}
                             </TableCell>
                           </TableRow>
@@ -619,10 +624,10 @@ export default function Customers() {
                       </TableBody>
                     </Table>
                   ) : (
-                    <div className="text-center py-12 text-muted-foreground">
-                      <History className="h-16 w-16 mx-auto mb-4 text-gray-300" />
-                      <p className="text-lg font-medium text-gray-500">No service history found</p>
-                      <p className="text-sm text-gray-400">Services will appear here once they are recorded</p>
+                    <div className="text-center py-12 text-medium-gray">
+                      <History className="h-16 w-16 mx-auto mb-4 text-light-gray" />
+                      <p className="text-lg font-medium text-dark-gray">No service history found</p>
+                      <p className="text-sm text-medium-gray">Services will appear here once they are recorded</p>
                     </div>
                   )}
                 </CardContent>
@@ -642,13 +647,13 @@ export default function Customers() {
       </Tabs>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto border-0 shadow-2xl">
+        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto border-2 border-primary/20 shadow-2xl">
           <form onSubmit={handleSubmit}>
-            <DialogHeader className="bg-gradient-to-r from-purple-50 to-pink-50 p-6 -m-6 mb-6 rounded-t-lg">
-              <DialogTitle className="text-purple-800">
+            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 -m-6 mb-6 rounded-t-lg border-b-2 border-primary/20">
+              <DialogTitle className="text-primary font-bold">
                 {editingCustomer ? "Edit Customer" : "Add New Customer"}
               </DialogTitle>
-              <DialogDescription className="text-purple-600">
+              <DialogDescription className="text-dark-gray font-medium">
                 {editingCustomer ? "Update customer information" : "Create a new customer profile"}
               </DialogDescription>
             </DialogHeader>
@@ -656,82 +661,82 @@ export default function Customers() {
               {/* Basic Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="name" className="text-gray-700 font-medium">Name *</Label>
+                  <Label htmlFor="name" className="text-dark-gray font-medium">Name *</Label>
                   <Input
                     id="name"
                     value={formData.name}
                     onChange={(e) => handleInputChange('name', e.target.value)}
                     required
-                    className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="phone" className="text-gray-700 font-medium">Phone</Label>
+                  <Label htmlFor="phone" className="text-dark-gray font-medium">Phone</Label>
                   <Input
                     id="phone"
                     value={formData.phone}
                     onChange={(e) => handleInputChange('phone', e.target.value)}
-                    className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                   />
                 </div>
               </div>
 
               {/* Contact Information */}
               <div className="grid gap-2">
-                <Label htmlFor="email" className="text-gray-700 font-medium">Email</Label>
+                <Label htmlFor="email" className="text-dark-gray font-medium">Email</Label>
                 <Input
                   id="email"
                   type="email"
                   value={formData.email}
                   onChange={(e) => handleInputChange('email', e.target.value)}
-                  className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
 
               {/* Hair Profile */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="hair_type" className="text-gray-700 font-medium">Hair Type</Label>
+                  <Label htmlFor="hair_type" className="text-dark-gray font-medium">Hair Type</Label>
                   <Input
                     id="hair_type"
                     value={formData.hair_type}
                     onChange={(e) => handleInputChange('hair_type', e.target.value)}
                     placeholder="e.g., Curly, Straight, Wavy"
-                    className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="style_preference" className="text-gray-700 font-medium">Style Preference</Label>
+                  <Label htmlFor="style_preference" className="text-dark-gray font-medium">Style Preference</Label>
                   <Input
                     id="style_preference"
                     value={formData.style_preference}
                     onChange={(e) => handleInputChange('style_preference', e.target.value)}
                     placeholder="e.g., Long layers, Bob cut"
-                    className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                   />
                 </div>
               </div>
 
               {/* Notes */}
               <div className="grid gap-2">
-                <Label htmlFor="notes" className="text-gray-700 font-medium">Notes</Label>
+                <Label htmlFor="notes" className="text-dark-gray font-medium">Notes</Label>
                 <Textarea
                   id="notes"
                   value={formData.notes}
                   onChange={(e) => handleInputChange('notes', e.target.value)}
                   placeholder="Additional notes about the customer"
                   rows={3}
-                  className="border-gray-200 focus:border-purple-400 focus:ring-purple-400"
+                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
             </div>
-            <DialogFooter className="bg-gray-50 p-6 -m-6 mt-6 rounded-b-lg flex flex-col sm:flex-row gap-2 sm:gap-0 sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-gray-300 w-full sm:w-auto">
+            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20 flex flex-col sm:flex-row gap-2 sm:gap-0 sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 w-full sm:w-auto">
                 Cancel
               </Button>
               <Button 
                 type="submit" 
-                className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white w-full sm:w-auto"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg w-full sm:w-auto"
               >
                 {editingCustomer ? "Update" : "Create"}
               </Button>

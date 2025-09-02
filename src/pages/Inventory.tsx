@@ -885,39 +885,41 @@ export default function Inventory() {
 
   const getStockStatusBadge = (currentStock: number, minStock: number) => {
     if (currentStock <= 0) {
-      return <Badge className="bg-red-100 text-red-800 border-red-200 hover:bg-red-200">Out of Stock</Badge>;
+      return <Badge className="bg-destructive text-destructive-foreground border-destructive hover:bg-destructive/90 transition-colors">Out of Stock</Badge>;
     } else if (currentStock <= minStock) {
-      return <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-200">Low Stock</Badge>;
+      return <Badge className="bg-medium-gray text-pure-white border-medium-gray hover:bg-medium-gray/90 transition-colors">Low Stock</Badge>;
     } else {
-      return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200">In Stock</Badge>;
+      return <Badge className="bg-accent text-accent-foreground border-accent hover:bg-accent/90 transition-colors">In Stock</Badge>;
     }
   };
 
   const getTransactionTypeBadge = (type: string) => {
     switch (type) {
       case 'stock_in':
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200">📥 Stock In</Badge>;
+        return <Badge className="bg-accent text-accent-foreground border-accent hover:bg-accent/90 transition-colors">📥 Stock In</Badge>;
       case 'stock_out':
-        return <Badge className="bg-red-100 text-red-800 border-red-200 hover:bg-red-200">📤 Stock Out</Badge>;
+        return <Badge className="bg-destructive text-destructive-foreground border-destructive hover:bg-destructive/90 transition-colors">📤 Stock Out</Badge>;
       case 'adjustment':
-        return <Badge className="bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-200">⚖ Adjustment</Badge>;
+        return <Badge className="bg-primary text-primary-foreground border-primary hover:bg-primary/90 transition-colors">⚖ Adjustment</Badge>;
       default:
-        return <Badge variant="outline">{type}</Badge>;
+        return <Badge className="bg-light-cream text-dark-gray border-light-cream">{type}</Badge>;
     }
   };
 
   const getCategoryBadge = (categoryName: string) => {
     const categoryColors: { [key: string]: string } = {
-      'hair care': 'bg-purple-100 text-purple-800 border-purple-200',
-      'styling': 'bg-pink-100 text-pink-800 border-pink-200',
-      'tools': 'bg-blue-100 text-blue-800 border-blue-200',
-      'chemicals': 'bg-orange-100 text-orange-800 border-orange-200',
-      'accessories': 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      'supplies': 'bg-green-100 text-green-800 border-green-200',
+      'hair care': 'bg-primary text-primary-foreground border-primary',
+      'styling': 'bg-accent text-accent-foreground border-accent',
+      'tools': 'bg-dark-brown text-pure-white border-dark-brown',
+      'chemicals': 'bg-cream text-dark-gray border-cream',
+      'accessories': 'bg-medium-gray text-pure-white border-medium-gray',
+      'supplies': 'bg-light-gray text-dark-gray border-light-gray',
+      'products': 'bg-light-cream text-dark-gray border-light-cream',
+      'equipment': 'bg-off-white text-dark-gray border-off-white',
     };
     
-    const colorClass = categoryColors[categoryName.toLowerCase()] || 'bg-gray-100 text-gray-800 border-gray-200';
-    return <Badge className={`${colorClass} hover:opacity-80`}>{categoryName}</Badge>;
+    const colorClass = categoryColors[categoryName.toLowerCase()] || 'bg-light-gray text-dark-gray border-light-gray';
+    return <Badge className={`${colorClass} hover:opacity-80 transition-opacity`}>{categoryName}</Badge>;
   };
 
 
@@ -934,10 +936,10 @@ export default function Inventory() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold tracking-tight text-primary">
             Inventory
           </h1>
-          <p className="text-muted-foreground">Manage salon inventory, stock levels, and transactions</p>
+          <p className="text-dark-gray font-medium">Manage salon inventory, stock levels, and transactions</p>
         </div>
         <div className="flex items-center gap-2">
           <Button 
@@ -949,7 +951,7 @@ export default function Inventory() {
               });
             }}
             variant="outline"
-            className="border-green-200 text-green-700 hover:bg-green-50"
+            className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             Refresh
@@ -957,7 +959,7 @@ export default function Inventory() {
           <Button 
             variant="outline"
             onClick={() => setIsTransactionDialogOpen(true)}
-            className="border-green-200 text-green-700 hover:bg-green-50 hover:border-green-300"
+            className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30"
           >
             <BarChart3 className="mr-2 h-4 w-4" />
             Record Transaction
@@ -967,12 +969,12 @@ export default function Inventory() {
           <Button 
             onClick={() => setIsCartOpen(true)}
             variant="outline"
-            className="border-blue-200 text-blue-700 hover:bg-blue-50 relative"
+            className="border-2 border-medium-gray/20 text-medium-gray hover:bg-medium-gray/10 hover:border-medium-gray/30 relative"
           >
             <ShoppingCart className="mr-2 h-4 w-4" />
             Cart
             {cart.itemCount > 0 && (
-              <Badge className="ml-2 bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full">
+              <Badge className="ml-2 bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-full">
                 {cart.itemCount}
               </Badge>
             )}
@@ -980,7 +982,7 @@ export default function Inventory() {
           
           <Button 
             onClick={() => setIsDialogOpen(true)}
-            className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white shadow-lg hover:shadow-xl transition-all duration-200"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
           >
             <Plus className="mr-2 h-4 w-4" />
             Add Item
@@ -989,24 +991,24 @@ export default function Inventory() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 bg-gray-100 p-1">
+        <TabsList className="grid w-full grid-cols-3 bg-cream p-1 border border-cream">
           <TabsTrigger 
             value="inventory" 
-            className="data-[state=active]:bg-white data-[state=active]:text-green-600 data-[state=active]:shadow-sm"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
           >
             <Package className="mr-2 h-4 w-4" />
             Inventory Items
           </TabsTrigger>
           <TabsTrigger 
             value="shop" 
-            className="data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-sm"
+            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
           >
             <ShoppingCart className="mr-2 h-4 w-4" />
             Shop
           </TabsTrigger>
           <TabsTrigger 
             value="transactions" 
-            className="data-[state=active]:bg-white data-[state=active]:text-green-600 data-[state=active]:shadow-sm"
+            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
           >
             <BarChart3 className="mr-2 h-4 w-4" />
             Transactions
@@ -1014,49 +1016,49 @@ export default function Inventory() {
         </TabsList>
 
         <TabsContent value="inventory" className="mt-6">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-green-50/50">
-            <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50 border-b border-green-100">
-              <CardTitle className="text-green-800">Inventory Management</CardTitle>
-              <CardDescription className="text-green-600">
+          <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+              <CardTitle className="text-primary font-bold">Inventory Management</CardTitle>
+              <CardDescription className="text-dark-gray font-medium">
                 Monitor stock levels, add new items, and manage your inventory
               </CardDescription>
               <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-green-500" />
+                <Search className="h-4 w-4 text-primary" />
                 <Input
                   placeholder="Search inventory..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="max-w-sm border-green-200 focus:border-green-400 focus:ring-green-400"
+                  className="max-w-sm border-2 border-primary/20 focus:border-primary focus:ring-primary"
                 />
               </div>
             </CardHeader>
             <CardContent className="p-6">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-gradient-to-r from-green-50 to-emerald-50 hover:bg-gradient-to-r hover:from-green-100 hover:to-emerald-100">
-                      <TableHead className="text-green-800 font-semibold">Item</TableHead>
-                      <TableHead className="text-green-800 font-semibold">Category</TableHead>
-                      <TableHead className="text-green-800 font-semibold">Stock Level</TableHead>
-                      <TableHead className="text-green-800 font-semibold">Status</TableHead>
-                      <TableHead className="text-green-800 font-semibold">Unit Price</TableHead>
-                      <TableHead className="text-green-800 font-semibold">Expiry Date</TableHead>
-                      <TableHead className="text-green-800 font-semibold text-right">Actions</TableHead>
+                    <TableRow className="bg-gradient-to-r from-primary/10 to-accent/10 hover:bg-gradient-to-r hover:from-primary/20 hover:to-accent/20">
+                      <TableHead className="text-primary font-bold">Item</TableHead>
+                      <TableHead className="text-primary font-bold">Category</TableHead>
+                      <TableHead className="text-primary font-bold">Stock Level</TableHead>
+                      <TableHead className="text-primary font-bold">Status</TableHead>
+                      <TableHead className="text-primary font-bold">Unit Price</TableHead>
+                      <TableHead className="text-primary font-bold">Expiry Date</TableHead>
+                      <TableHead className="text-primary font-bold text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredItems.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-green-50/50 transition-colors duration-200">
+                      <TableRow key={item.id} className="hover:bg-primary/5 border-b border-primary/10 hover:border-b-primary/20 transition-all">
                         <TableCell>
                           <div className="space-y-1">
-                            <div className="font-medium text-gray-900">{item.name}</div>
+                            <div className="font-semibold text-dark-gray">{item.name}</div>
                             {item.supplier && (
-                              <div className="text-sm text-gray-500 flex items-center gap-2">
-                                <Tag className="h-3 w-3 text-blue-500" />
+                              <div className="text-sm text-medium-gray flex items-center gap-2">
+                                <Tag className="h-3 w-3 text-accent" />
                                 {item.supplier}
                               </div>
                             )}
@@ -1066,15 +1068,15 @@ export default function Inventory() {
                           {item.category_id ? (
                             getCategoryBadge(categories.find(c => c.id === item.category_id)?.name || 'Unknown')
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           <div className="space-y-1">
-                            <div className="text-sm font-medium text-gray-900">
+                            <div className="text-sm font-medium text-dark-gray">
                               {item.current_stock} / {item.max_stock_level}
                             </div>
-                            <div className="text-xs text-gray-500">
+                            <div className="text-xs text-medium-gray">
                               Min: {item.min_stock_level}
                             </div>
                           </div>
@@ -1084,18 +1086,18 @@ export default function Inventory() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <DollarSign className="h-4 w-4 text-emerald-500" />
-                            <span className="font-semibold text-emerald-700">{formatCurrency(item.unit_price)}</span>
+                            <DollarSign className="h-4 w-4 text-accent" />
+                            <span className="font-bold text-accent">{formatCurrency(item.unit_price)}</span>
                           </div>
                         </TableCell>
                         <TableCell>
                           {item.expiry_date ? (
                             <div className="flex items-center gap-2">
-                              <Calendar className="h-4 w-4 text-blue-500" />
-                              <span className="text-sm text-gray-700">{formatDate(item.expiry_date)}</span>
+                              <Calendar className="h-4 w-4 text-primary" />
+                              <span className="text-sm text-dark-gray">{formatDate(item.expiry_date)}</span>
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -1106,7 +1108,7 @@ export default function Inventory() {
                               size="sm"
                               onClick={() => addToCart(item)}
                               disabled={item.current_stock <= 0}
-                              className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20 disabled:opacity-50 disabled:cursor-not-allowed"
                               title={item.current_stock <= 0 ? "Out of Stock" : "Add to Cart"}
                             >
                               <ShoppingCart className="h-4 w-4" />
@@ -1118,7 +1120,7 @@ export default function Inventory() {
                                 setSelectedItem(item);
                                 setIsTransactionDialogOpen(true);
                               }}
-                              className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                              className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20"
                             >
                               <BarChart3 className="h-4 w-4" />
                             </Button>
@@ -1129,7 +1131,7 @@ export default function Inventory() {
                                 setEditingItem(item);
                                 setIsDialogOpen(true);
                               }}
-                              className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                              className="text-medium-gray hover:text-medium-gray/80 hover:bg-medium-gray/10 border border-medium-gray/20"
                             >
                               <Edit className="h-4 w-4" />
                             </Button>
@@ -1137,7 +1139,7 @@ export default function Inventory() {
                               variant="ghost"
                               size="sm"
                               onClick={() => handleDelete(item.id)}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -1147,9 +1149,9 @@ export default function Inventory() {
                     ))}
                     {filteredItems.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={7} className="text-center py-8 text-medium-gray">
                           <div className="flex flex-col items-center gap-2">
-                            <Box className="h-12 w-12 text-gray-300" />
+                            <Box className="h-12 w-12 text-light-gray" />
                             <p>No inventory items found</p>
                             <p className="text-sm">Start by adding your first inventory item</p>
                           </div>
@@ -1164,36 +1166,36 @@ export default function Inventory() {
         </TabsContent>
 
         <TabsContent value="shop" className="mt-6">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-blue-50/50">
-            <CardHeader className="bg-gradient-to-r from-blue-50 to-cyan-50 border-b border-blue-100">
-              <CardTitle className="text-blue-800">Product Shop</CardTitle>
-              <CardDescription className="text-blue-600">
+          <Card className="border-2 border-accent/10 shadow-lg bg-gradient-to-br from-pure-white to-accent/5">
+            <CardHeader className="bg-gradient-to-r from-accent/10 to-cream/10 border-b-2 border-accent/20">
+              <CardTitle className="text-accent font-bold">Product Shop</CardTitle>
+              <CardDescription className="text-dark-gray font-medium">
                 Browse and purchase products from your inventory
               </CardDescription>
               <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-blue-500" />
+                <Search className="h-4 w-4 text-accent" />
                 <Input
                   placeholder="Search products..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="max-w-sm border-blue-200 focus:border-blue-400 focus:ring-blue-400"
+                  className="max-w-sm border-2 border-accent/20 focus:border-accent focus:ring-accent"
                 />
               </div>
             </CardHeader>
             <CardContent className="p-6">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent"></div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                   {filteredItems.map((item) => (
-                    <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]">
+                    <div key={item.id} className="bg-pure-white border-2 border-accent/20 rounded-lg p-4 hover:shadow-md hover:border-accent/40 transition-all duration-200 transform hover:scale-[1.02]">
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex-1">
-                          <h3 className="font-medium text-gray-900 text-lg">{item.name}</h3>
+                          <h3 className="font-semibold text-dark-gray text-lg">{item.name}</h3>
                           {item.supplier && (
-                            <p className="text-sm text-gray-500 flex items-center gap-1">
+                            <p className="text-sm text-medium-gray flex items-center gap-1">
                               <Tag className="h-3 w-3" />
                               {item.supplier}
                             </p>
@@ -1208,11 +1210,11 @@ export default function Inventory() {
                       
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl font-bold text-blue-600">{formatCurrency(item.unit_price)}</span>
+                          <span className="text-2xl font-bold text-accent">{formatCurrency(item.unit_price)}</span>
                           {getStockStatusBadge(item.current_stock, item.min_stock_level)}
                         </div>
                         
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-medium-gray">
                           <p>Available: {item.current_stock} units</p>
                           {item.expiry_date && (
                             <p>Expires: {new Date(item.expiry_date).toLocaleDateString()}</p>
@@ -1222,7 +1224,7 @@ export default function Inventory() {
                         <Button
                           onClick={() => addToCart(item)}
                           disabled={item.current_stock <= 0}
-                          className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02]"
+                          className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] text-accent-foreground shadow-lg"
                         >
                           <ShoppingCart className="mr-2 h-4 w-4" />
                           {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
@@ -1232,9 +1234,9 @@ export default function Inventory() {
                   ))}
                   
                   {filteredItems.length === 0 && (
-                    <div className="col-span-full text-center py-8 text-muted-foreground">
+                    <div className="col-span-full text-center py-8 text-medium-gray">
                       <div className="flex flex-col items-center gap-2">
-                        <ShoppingCart className="h-12 w-12 text-gray-300" />
+                        <ShoppingCart className="h-12 w-12 text-light-gray" />
                         <p>No products found</p>
                         <p className="text-sm">Try adjusting your search or add new inventory items</p>
                       </div>
@@ -1247,71 +1249,71 @@ export default function Inventory() {
         </TabsContent>
 
         <TabsContent value="transactions" className="mt-6">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-white to-blue-50/50">
-            <CardHeader className="bg-gradient-to-r from-blue-50 to-cyan-50 border-b border-blue-100">
-              <CardTitle className="text-blue-800">Transaction History</CardTitle>
-              <CardDescription className="text-blue-600">
+          <Card className="border-2 border-medium-gray/10 shadow-lg bg-gradient-to-br from-pure-white to-medium-gray/5">
+            <CardHeader className="bg-gradient-to-r from-medium-gray/10 to-cream/10 border-b-2 border-medium-gray/20">
+              <CardTitle className="text-medium-gray font-bold">Transaction History</CardTitle>
+              <CardDescription className="text-dark-gray font-medium">
                 View all inventory transactions and stock movements
               </CardDescription>
             </CardHeader>
             <CardContent className="p-6">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-medium-gray"></div>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-gradient-to-r from-blue-50 to-cyan-50 hover:bg-gradient-to-r hover:from-blue-100 hover:to-cyan-100">
-                      <TableHead className="text-blue-800 font-semibold">Date</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Item</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Type</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Quantity</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Unit Price</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Total Amount</TableHead>
-                      <TableHead className="text-blue-800 font-semibold">Reason</TableHead>
-                      <TableHead className="text-blue-800 font-semibold text-right">Actions</TableHead>
+                    <TableRow className="bg-gradient-to-r from-medium-gray/10 to-cream/10 hover:bg-gradient-to-r hover:from-medium-gray/20 hover:to-cream/20">
+                      <TableHead className="text-medium-gray font-bold">Date</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Item</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Type</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Quantity</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Unit Price</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Total Amount</TableHead>
+                      <TableHead className="text-medium-gray font-bold">Reason</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {transactions.map((transaction) => (
-                      <TableRow key={transaction.id} className="hover:bg-blue-50/50 transition-colors duration-200">
+                      <TableRow key={transaction.id} className="hover:bg-medium-gray/5 border-b border-medium-gray/10 hover:border-b-medium-gray/20 transition-all">
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-blue-500" />
-                            <span className="text-sm text-gray-700">{formatDate(transaction.created_at)}</span>
+                            <Calendar className="h-4 w-4 text-primary" />
+                            <span className="text-sm text-dark-gray">{formatDate(transaction.created_at)}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="font-medium text-gray-900">{transaction.inventory_items.name}</TableCell>
+                        <TableCell className="font-semibold text-dark-gray">{transaction.inventory_items.name}</TableCell>
                         <TableCell>
                           {getTransactionTypeBadge(transaction.transaction_type)}
                         </TableCell>
-                        <TableCell className="font-medium text-gray-900">{transaction.quantity}</TableCell>
+                        <TableCell className="font-medium text-dark-gray">{transaction.quantity}</TableCell>
                         <TableCell>
                           {transaction.unit_price ? (
                             <div className="flex items-center gap-2">
-                              <DollarSign className="h-4 w-4 text-emerald-500" />
-                              <span className="text-sm text-gray-700">{formatCurrency(transaction.unit_price)}</span>
+                              <DollarSign className="h-4 w-4 text-accent" />
+                              <span className="text-sm text-dark-gray">{formatCurrency(transaction.unit_price)}</span>
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {transaction.total_amount ? (
                             <div className="flex items-center gap-2">
-                              <DollarSign className="h-4 w-4 text-emerald-500" />
-                              <span className="font-semibold text-emerald-700">{formatCurrency(transaction.total_amount)}</span>
+                              <DollarSign className="h-4 w-4 text-accent" />
+                              <span className="font-semibold text-dark-gray">{formatCurrency(transaction.total_amount)}</span>
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {transaction.reason ? (
-                            <span className="text-sm text-gray-600 bg-gray-100 px-2 py-1 rounded">{transaction.reason}</span>
+                            <span className="text-sm text-medium-gray bg-light-gray px-2 py-1 rounded">{transaction.reason}</span>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
                         <TableCell className="text-right">
@@ -1319,7 +1321,7 @@ export default function Inventory() {
                             variant="ghost"
                             size="sm"
                             onClick={() => openReceipt(transaction)}
-                            className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                            className="text-accent hover:text-accent/80 hover:bg-accent/10"
                           >
                             <Receipt className="h-4 w-4" />
                           </Button>
@@ -1328,9 +1330,9 @@ export default function Inventory() {
                     ))}
                     {transactions.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={8} className="text-center py-8 text-medium-gray">
                           <div className="flex flex-col items-center gap-2">
-                            <BarChart3 className="h-12 w-12 text-gray-300" />
+                            <BarChart3 className="h-12 w-12 text-light-gray" />
                             <p>No transactions found</p>
                             <p className="text-sm">Transactions will appear here once recorded</p>
                           </div>
@@ -1347,13 +1349,13 @@ export default function Inventory() {
 
       {/* Item Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md border-2 border-primary/20">
           <form onSubmit={handleSubmit}>
-            <DialogHeader>
-              <DialogTitle>
+            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20 p-6 -m-6 mb-6 rounded-t-lg">
+              <DialogTitle className="text-primary font-bold">
                 {editingItem ? "Edit Item" : "Add New Item"}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-dark-gray font-medium">
                 {editingItem ? "Update item information" : "Add a new inventory item"}
               </DialogDescription>
             </DialogHeader>
@@ -1433,11 +1435,11 @@ export default function Inventory() {
                 />
               </div>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20">
+              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30">
                 Cancel
               </Button>
-              <Button type="submit">
+              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg">
                 {editingItem ? "Update" : "Create"}
               </Button>
             </DialogFooter>

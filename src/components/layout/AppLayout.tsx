@@ -87,22 +87,22 @@ export function AppLayout({ children }: AppLayoutProps) {
           {/* Footer with Professional Notice */}
           <footer className="bg-gray-50 border-t border-gray-200 py-6 px-6">
             <div className="container mx-auto">
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-4">
+              <div className="bg-gradient-to-r from-muted to-accent/20 border border-border rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 bg-blue-100 rounded-full">
-                      <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="p-2 bg-primary/10 rounded-full">
+                      <svg className="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </div>
                     <div>
-                      <p className="text-sm text-blue-700">
-                        <strong>KEVINcustoms</strong> - Active system maintenance and future updates
+                      <p className="text-sm text-foreground">
+                        <strong>Devzora Technologies</strong> - Active system maintenance and future updates
                       </p>
                     </div>
                   </div>
-                  <div className="text-xs text-blue-600">
-                    v1.0.0 • Powered by KEVINcustoms
+                  <div className="text-xs text-muted-foreground">
+                    v1.0.0 • Powered by Devzora Technologies
                   </div>
                 </div>
               </div>

@@ -66,8 +66,7 @@ export function AccessDenied({
             
             <Button 
               onClick={handleGoToServices}
-              className="w-full"
-              style={{ backgroundColor: '#859447', borderColor: '#859447' }}
+              className="w-full bg-primary border-primary hover:bg-primary/90"
             >
               Go to Services
             </Button>

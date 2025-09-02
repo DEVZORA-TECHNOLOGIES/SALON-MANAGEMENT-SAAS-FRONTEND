@@ -1,4 +1,4 @@
-# Great Naturals Salon Management System
+# Life Care Salon Management System
 
 ## 📋 Table of Contents
 1. [Overview](#overview)
@@ -18,7 +18,7 @@
 
 ## 🎯 Overview
 
-**Great Naturals Salon Management System** is a comprehensive web-based application designed to streamline salon operations, manage customer relationships, track inventory, and handle service bookings. Built with modern web technologies, it provides an intuitive interface for salon staff and administrators to manage daily operations efficiently.
+**Life Care Salon Management System** is a comprehensive web-based application designed to streamline salon operations, manage customer relationships, track inventory, and handle service bookings. Built with modern web technologies, it provides an intuitive interface for salon staff and administrators to manage daily operations efficiently.
 
 ### Key Benefits
 - **Centralized Management**: All salon operations in one platform

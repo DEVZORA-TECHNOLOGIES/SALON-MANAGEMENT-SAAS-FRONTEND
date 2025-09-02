@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, Package, Calendar, DollarSign, Hash } from "lucide-react";
-import greatNaturalsLogo from "@/assets/great-naturals-logo.jpg";
+import lifeCareLogo from "@/assets/life-care-logo.jpg";
 import { formatCurrency } from "@/lib/utils";
 
 interface InventoryItem {
@@ -82,8 +82,8 @@ export function InventoryReceiptDialog({ isOpen, onClose, transaction }: Invento
       <DialogContent className="sm:max-w-lg">
         <DialogHeader className="text-center space-y-2">
           <img 
-            src={greatNaturalsLogo} 
-            alt="Great Naturals" 
+            src={lifeCareLogo} 
+            alt="Life Care" 
             className="mx-auto h-24 w-auto object-contain"
           />
           <DialogTitle className="text-2xl font-bold text-center text-gray-800">Inventory Transaction Receipt</DialogTitle>
@@ -91,7 +91,7 @@ export function InventoryReceiptDialog({ isOpen, onClose, transaction }: Invento
         
         <div className="space-y-4 print:text-black">
           <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold text-primary tracking-wide">GREAT NATURALS</h2>
+            <h2 className="text-2xl font-bold text-primary tracking-wide">LIFE CARE</h2>
             <p className="text-sm text-muted-foreground font-medium">To reach your goal</p>
           </div>
           
