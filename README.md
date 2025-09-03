@@ -36,7 +36,21 @@ A comprehensive, modern salon management system built with React, TypeScript, an
 - npm or yarn
 - Supabase account
 
-### Setup Steps
+### Quick Setup (Recommended)
+
+**For Windows:**
+```bash
+# Run the automated setup script
+setup-new-client.bat
+```
+
+**For Mac/Linux:**
+```bash
+# Run the automated setup script
+./setup-new-client.sh
+```
+
+### Manual Setup Steps
 
 1. **Clone the repository**
    ```bash
@@ -50,14 +64,18 @@ A comprehensive, modern salon management system built with React, TypeScript, an
    ```
 
 3. **Environment Setup**
-   - Create a `.env.local` file in the root directory
-   - Add your Supabase credentials:
+   - Copy `env.example` to `.env.local`:
+   ```bash
+   cp env.example .env.local
+   ```
+   - Edit `.env.local` and add your Supabase credentials:
    ```env
-   VITE_SUPABASE_URL=your_supabase_url
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
    ```
 
 4. **Database Setup**
+   - Follow the detailed guide in `SUPABASE_SETUP_GUIDE.md`
    - Run the SQL migrations in the `supabase/migrations` folder
    - Set up Row Level Security (RLS) policies
    - Configure authentication settings

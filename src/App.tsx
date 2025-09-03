@@ -8,6 +8,7 @@ import { AuthPage } from "@/components/auth/AuthPage";
 import { AppLayout } from "@/components/layout/AppLayout";
 import Dashboard from "./pages/Dashboard";
 import Services from "./pages/Services";
+import PeriodicServices from "./pages/PeriodicServices";
 import Customers from "./pages/Customers";
 import Workers from "./pages/Workers";
 import Inventory from "./pages/Inventory";
@@ -107,6 +108,7 @@ function AppContent() {
           
           {/* User-accessible routes */}
           <Route path="/services" element={<Services />} />
+          <Route path="/periodic-services" element={<PeriodicServices />} />
           <Route path="/customers" element={<Customers />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/alerts" element={<Alerts />} />

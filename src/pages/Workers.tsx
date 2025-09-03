@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { Plus, Search, Edit, Trash2, Calendar, DollarSign, Users, UserCheck, Mail, Phone, Briefcase, TrendingUp } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Calendar, DollarSign, Users, UserCheck, Mail, Phone, Briefcase, TrendingUp, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
@@ -493,157 +493,225 @@ export default function Workers() {
         </CardContent>
       </Card>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto border-2 border-primary/20">
-          <form onSubmit={handleSubmit}>
-            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20 p-6 -m-6 mb-6 rounded-t-lg">
-              <DialogTitle className="text-primary font-bold">
-                {editingWorker ? "Edit Worker" : "Add New Worker"}
-              </DialogTitle>
-              <DialogDescription className="text-dark-gray font-medium">
-                {editingWorker ? "Update worker information" : "Create a new worker profile"}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              {/* Basic Information */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="name" className="text-dark-gray font-medium">Name *</Label>
-                  <Input
-                    id="name"
-                    value={formData.name}
-                    onChange={(e) => handleInputChange('name', e.target.value)}
-                    required
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="role" className="text-dark-gray font-medium">Role *</Label>
-                  <Input
-                    id="role"
-                    value={formData.role}
-                    onChange={(e) => handleInputChange('role', e.target.value)}
-                    placeholder="e.g., Hair Stylist, Receptionist"
-                    required
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Contact Information */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="email" className="text-dark-gray font-medium">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => handleInputChange('email', e.target.value)}
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="phone" className="text-dark-gray font-medium">Phone</Label>
-                  <Input
-                    id="phone"
-                    value={formData.phone}
-                    onChange={(e) => handleInputChange('phone', e.target.value)}
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Payment Information */}
-              <div className="grid gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="payment_type" className="text-dark-gray font-medium">Payment Type *</Label>
-                  <Select 
-                    value={formData.payment_type} 
-                    onValueChange={(value: 'monthly' | 'commission') => setFormData({ ...formData, payment_type: value })}
-                  >
-                    <SelectTrigger className="border-cream focus:border-primary focus:ring-primary">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="monthly">Monthly Salary</SelectItem>
-                      <SelectItem value="commission">Commission Based (%)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                {formData.payment_type === 'monthly' ? (
-                <div className="grid gap-2">
-                  <Label htmlFor="salary" className="text-dark-gray font-medium">Monthly Salary *</Label>
-                  <Input
-                    id="salary"
-                    type="number"
-                    value={formData.salary}
-                    onChange={(e) => handleInputChange('salary', parseFloat(e.target.value) || 0)}
-                    placeholder="0"
-                    required
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
-                </div>
-                ) : (
-                  <div className="grid gap-2">
-                    <Label htmlFor="commission_rate" className="text-dark-gray font-medium">Commission Rate (%)</Label>
-                    <Input
-                      id="commission_rate"
-                      type="number"
-                      value={formData.commission_rate}
-                      onChange={(e) => handleInputChange('commission_rate', parseFloat(e.target.value) || 0)}
-                      placeholder="6"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                    />
-                    <p className="text-xs text-medium-gray">
-                      Worker will earn {formData.commission_rate}% from each service they perform
+      {/* Right Side Panel Overlay */}
+      {isDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsDialogOpen(false)}
+          />
+          
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-4xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleSubmit} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-6 border-b-2 border-primary/20 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-bold text-primary">
+                      {editingWorker ? "Edit Worker" : "Add New Worker"}
+                    </h2>
+                    <p className="text-dark-gray font-medium mt-1">
+                      {editingWorker ? "Update worker information" : "Create a new worker profile"}
                     </p>
                   </div>
-                )}
-              </div>
-              
-              {/* Status and Date */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="payment_status" className="text-dark-gray font-medium">Payment Status</Label>
-                  <Select value={formData.payment_status} onValueChange={(value) => setFormData({ ...formData, payment_status: value })}>
-                    <SelectTrigger className="border-cream focus:border-primary focus:ring-primary">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="paid">Paid</SelectItem>
-                      <SelectItem value="overdue">Overdue</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="hire_date" className="text-dark-gray font-medium">Hire Date *</Label>
-                  <Input
-                    id="hire_date"
-                    type="date"
-                    value={formData.hire_date}
-                    onChange={(e) => handleInputChange('hire_date', e.target.value)}
-                    required
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsDialogOpen(false)}
+                    className="h-8 w-8 p-0 hover:bg-primary/10 text-primary hover:text-primary/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
-            </div>
-            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20 flex flex-col sm:flex-row gap-2 sm:gap-0 sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 w-full sm:w-auto">
-                Cancel
-              </Button>
-              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg w-full sm:w-auto">
-                {editingWorker ? "Update" : "Create"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Basic Information Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-primary/5 p-6 rounded-xl border-2 border-primary/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-primary/10 p-2 rounded-lg">
+                        <Users className="h-5 w-5 text-primary" />
+                      </div>
+                      <h3 className="text-lg font-bold text-primary">Basic Information</h3>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="name" className="text-dark-gray font-semibold">Full Name *</Label>
+                        <Input
+                          id="name"
+                          value={formData.name}
+                          onChange={(e) => handleInputChange('name', e.target.value)}
+                          required
+                          placeholder="Enter worker's full name"
+                          className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="role" className="text-dark-gray font-semibold">Role/Position *</Label>
+                        <Input
+                          id="role"
+                          value={formData.role}
+                          onChange={(e) => handleInputChange('role', e.target.value)}
+                          placeholder="e.g., Hair Stylist, Receptionist, Manager"
+                          required
+                          className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contact Information Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-accent/5 p-6 rounded-xl border-2 border-accent/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-accent/10 p-2 rounded-lg">
+                        <Mail className="h-5 w-5 text-accent" />
+                      </div>
+                      <h3 className="text-lg font-bold text-accent">Contact Information</h3>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="email" className="text-dark-gray font-semibold">Email Address</Label>
+                        <Input
+                          id="email"
+                          type="email"
+                          value={formData.email}
+                          onChange={(e) => handleInputChange('email', e.target.value)}
+                          placeholder="Enter email address"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="phone" className="text-dark-gray font-semibold">Phone Number</Label>
+                        <Input
+                          id="phone"
+                          value={formData.phone}
+                          onChange={(e) => handleInputChange('phone', e.target.value)}
+                          placeholder="Enter phone number"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Payment Information Card - Full Width */}
+                  <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-medium-gray/5 p-6 rounded-xl border-2 border-medium-gray/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-medium-gray/10 p-2 rounded-lg">
+                        <DollarSign className="h-5 w-5 text-medium-gray" />
+                      </div>
+                      <h3 className="text-lg font-bold text-medium-gray">Payment Information</h3>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                      <div className="space-y-4">
+                        <div className="grid gap-2">
+                          <Label htmlFor="payment_type" className="text-dark-gray font-semibold">Payment Type *</Label>
+                          <Select 
+                            value={formData.payment_type} 
+                            onValueChange={(value: 'monthly' | 'commission') => setFormData({ ...formData, payment_type: value })}
+                          >
+                            <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="monthly">Monthly Salary</SelectItem>
+                              <SelectItem value="commission">Commission Based (%)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        
+                        {formData.payment_type === 'monthly' ? (
+                          <div className="grid gap-2">
+                            <Label htmlFor="salary" className="text-dark-gray font-semibold">Monthly Salary *</Label>
+                            <Input
+                              id="salary"
+                              type="number"
+                              value={formData.salary}
+                              onChange={(e) => handleInputChange('salary', parseFloat(e.target.value) || 0)}
+                              placeholder="0.00"
+                              required
+                              className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                            />
+                          </div>
+                        ) : (
+                          <div className="grid gap-2">
+                            <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
+                            <Input
+                              id="commission_rate"
+                              type="number"
+                              value={formData.commission_rate}
+                              onChange={(e) => handleInputChange('commission_rate', parseFloat(e.target.value) || 0)}
+                              placeholder="6.0"
+                              min="0"
+                              max="100"
+                              step="0.1"
+                              className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                            />
+                            <p className="text-xs text-medium-gray">
+                              Worker will earn {formData.commission_rate}% from each service they perform
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div className="space-y-4">
+                        <div className="grid gap-2">
+                          <Label htmlFor="payment_status" className="text-dark-gray font-semibold">Payment Status</Label>
+                          <Select value={formData.payment_status} onValueChange={(value) => setFormData({ ...formData, payment_status: value })}>
+                            <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="pending">Pending</SelectItem>
+                              <SelectItem value="paid">Paid</SelectItem>
+                              <SelectItem value="overdue">Overdue</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="hire_date" className="text-dark-gray font-semibold">Hire Date *</Label>
+                          <Input
+                            id="hire_date"
+                            type="date"
+                            value={formData.hire_date}
+                            onChange={(e) => handleInputChange('hire_date', e.target.value)}
+                            required
+                            className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 border-t-2 border-primary/20 shadow-lg">
+                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => setIsDialogOpen(false)} 
+                    className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    {editingWorker ? "Update Worker" : "Create Worker"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

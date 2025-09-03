@@ -1,12 +1,12 @@
-import { useState, useEffect } from "react";
-import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw, Package, FileText, Minus } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { X } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
@@ -16,7 +16,7 @@ import { ReceiptDialog } from "@/components/services/ReceiptDialog";
 import { InventoryAvailabilityCheck } from "@/components/services/InventoryAvailabilityCheck";
 import { updateWorkerEarnings } from "@/utils/workerEarnings";
 import { formatCurrency } from "@/lib/utils";
-import { extendedServiceValidation, ExtendedServiceFormData } from "@/utils/validation";
+import { extendedServiceValidation, ExtendedServiceFormData, serviceExpenseValidation, ServiceExpenseFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
 
 interface Service {
@@ -34,6 +34,19 @@ interface Service {
   commission_rate?: number | null;
   customers?: { name: string; email: string; phone: string } | null;
   workers?: { name: string } | null;
+}
+
+interface ServiceExpense {
+  id: string;
+  service_id: string;
+  expense_name: string;
+  expense_description: string | null;
+  amount: number;
+  expense_date: string;
+  category: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string;
 }
 
 interface Customer {
@@ -101,6 +114,7 @@ export default function Services() {
   });
 
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
+  const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   
   const { user } = useAuth();
@@ -131,11 +145,62 @@ export default function Services() {
           sanitizedValue = secureInput.string(value);
       }
     } else if (typeof value === 'number') {
-      sanitizedValue = secureInput.number(value);
+      sanitizedValue = value; // Numbers don't need sanitization
     }
     
     setFormData(prev => ({ ...prev, [field]: sanitizedValue }));
   };
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [servicesResponse, customersResponse, workersResponse, inventoryResponse] = await Promise.all([
+        supabase
+          .from("services")
+          .select(`
+            *,
+            customers:customer_id (name, email, phone),
+            workers:staff_member_id (name)
+          `)
+          .order("created_at", { ascending: false }),
+        supabase.from("customers").select("*").order("name"),
+        supabase.from("workers").select("*").order("name"),
+        supabase.from("inventory_items").select("*").order("name")
+      ]);
+
+      if (servicesResponse.error) throw servicesResponse.error;
+      if (customersResponse.error) throw customersResponse.error;
+      if (workersResponse.error) throw workersResponse.error;
+      if (inventoryResponse.error) throw inventoryResponse.error;
+
+      // Transform the services data to match our interface
+      const transformedServices = (servicesResponse.data || []).map(service => ({
+        ...service,
+        customers: service.customers && typeof service.customers === 'object' && !('error' in (service.customers as object)) ? service.customers : null,
+        workers: service.workers && typeof service.workers === 'object' && !('error' in (service.workers as object)) ? service.workers : null
+      }));
+      setServices(transformedServices);
+      setCustomers(customersResponse.data || []);
+      setWorkers(workersResponse.data || []);
+      
+      // Handle inventory data with better error handling
+      if (inventoryResponse.data && inventoryResponse.data.length > 0) {
+        setInventoryItems(inventoryResponse.data);
+        console.log('Fetched inventory items:', inventoryResponse.data);
+      } else {
+        console.warn('No inventory items found or inventory_items table is empty');
+        setInventoryItems([]);
+      }
+    } catch (error) {
+      console.error("Error fetching data:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load data",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
     fetchData();
@@ -227,57 +292,6 @@ export default function Services() {
       window.removeEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
     };
   }, []);
-
-  const fetchData = async () => {
-    try {
-      const [servicesResponse, customersResponse, workersResponse, inventoryResponse] = await Promise.all([
-        supabase
-          .from("services")
-          .select(`
-            *,
-            customers:customer_id (name, email, phone),
-            workers:staff_member_id (name)
-          `)
-          .order("created_at", { ascending: false }),
-        supabase.from("customers").select("*").order("name"),
-        supabase.from("workers").select("*").order("name"),
-        supabase.from("inventory_items").select("*").order("name")
-      ]);
-
-      if (servicesResponse.error) throw servicesResponse.error;
-      if (customersResponse.error) throw customersResponse.error;
-      if (workersResponse.error) throw workersResponse.error;
-      if (inventoryResponse.error) throw inventoryResponse.error;
-
-      // Transform the services data to match our interface
-      const transformedServices = (servicesResponse.data || []).map(service => ({
-        ...service,
-        customers: service.customers && typeof service.customers === 'object' && !('error' in (service.customers as object)) ? service.customers : null,
-        workers: service.workers && typeof service.workers === 'object' && !('error' in (service.workers as object)) ? service.workers : null
-      }));
-      setServices(transformedServices);
-      setCustomers(customersResponse.data || []);
-      setWorkers(workersResponse.data || []);
-      
-      // Handle inventory data with better error handling
-      if (inventoryResponse.data && inventoryResponse.data.length > 0) {
-        setInventoryItems(inventoryResponse.data);
-        console.log('Fetched inventory items:', inventoryResponse.data);
-      } else {
-        console.warn('No inventory items found or inventory_items table is empty');
-        setInventoryItems([]);
-      }
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load data",
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -371,12 +385,12 @@ export default function Services() {
         customer_id: customerId,
         service_name: formData.service_name,
         service_category: formData.service_category,
-        service_price: parseFloat(formData.service_price) || 0,
+        service_price: formData.service_price,
         staff_member_id: formData.staff_member_id || null,
         status: formData.status,
         date_time: formData.date_time,
         notes: formData.notes || null,
-        commission_rate: formData.commission_rate ? parseFloat(formData.commission_rate) : null,
+        commission_rate: formData.commission_rate || null,
         created_by: user.id,
       };
 
@@ -401,7 +415,7 @@ export default function Services() {
           // Then insert new service products
           const serviceProductsData = serviceProducts.map(sp => ({
             service_id: editingService.id,
-            inventory_item_id: sp.inventory_item_id,
+            product_id: sp.inventory_item_id,
             quantity: sp.quantity,
             price_per_unit: sp.price_per_unit,
             total_price: sp.total_price || sp.quantity * sp.price_per_unit,
@@ -422,6 +436,28 @@ export default function Services() {
           if (deleteError) throw deleteError;
         }
 
+        // Update service expenses for existing service
+        if (serviceExpenses.length > 0) {
+          // First, delete existing service expenses
+          const { error: deleteExpensesError } = await (supabase as any)
+            .from("service_expenses")
+            .delete()
+            .eq("service_id", editingService.id);
+
+          if (deleteExpensesError) throw deleteExpensesError;
+
+          // Then insert new service expenses
+          await saveServiceExpenses(editingService.id);
+        } else {
+          // If no expenses, delete all existing service expenses
+          const { error: deleteExpensesError } = await (supabase as any)
+            .from("service_expenses")
+            .delete()
+            .eq("service_id", editingService.id);
+
+          if (deleteExpensesError) throw deleteExpensesError;
+        }
+
         toast({ title: "Success", description: "Service updated successfully" });
       } else {
         const { data: newService, error } = await supabase
@@ -436,7 +472,7 @@ export default function Services() {
         if (serviceProducts.length > 0) {
           const serviceProductsData = serviceProducts.map(sp => ({
             service_id: newService.id,
-            inventory_item_id: sp.inventory_item_id,
+            product_id: sp.inventory_item_id,
             quantity: sp.quantity,
             price_per_unit: sp.price_per_unit,
             total_price: sp.total_price || sp.quantity * sp.price_per_unit,
@@ -449,6 +485,11 @@ export default function Services() {
           if (productsError) throw productsError;
         }
 
+        // Add service expenses
+        if (serviceExpenses.length > 0) {
+          await saveServiceExpenses(newService.id);
+        }
+
         toast({ title: "Success", description: "Service created successfully" });
         
         // Calculate worker earnings if staff member is assigned and service is completed
@@ -456,7 +497,7 @@ export default function Services() {
           try {
             const result = await updateWorkerEarnings(
               formData.staff_member_id,
-              parseFloat(formData.service_price) || 0,
+              formData.service_price,
               formData.date_time
             );
             
@@ -480,12 +521,12 @@ export default function Services() {
         customer_phone: "",
         service_name: "",
         service_category: "",
-        service_price: "",
+        service_price: 0,
         staff_member_id: "",
         status: "pending",
         date_time: new Date().toISOString().slice(0, 16),
         notes: "",
-        commission_rate: "",
+        commission_rate: 0,
       });
       setServiceProducts([]);
       
@@ -545,15 +586,81 @@ export default function Services() {
       customer_phone: "",
       service_name: "",
       service_category: "",
-      service_price: "",
+      service_price: 0,
       staff_member_id: "",
       status: "pending",
       date_time: new Date().toISOString().slice(0, 16),
       notes: "",
-      commission_rate: "",
+      commission_rate: 0,
     });
     setServiceProducts([]);
+    setServiceExpenses([]);
     setIsNewCustomer(false);
+  };
+
+  // Service Expense Functions
+  const addExpense = () => {
+    const newExpense: ServiceExpenseFormData = {
+      expense_name: "",
+      expense_description: "",
+      amount: 0,
+      expense_date: new Date().toISOString().split('T')[0],
+      category: "",
+    };
+    setServiceExpenses([...serviceExpenses, newExpense as ServiceExpense]);
+  };
+
+  const removeExpense = (index: number) => {
+    setServiceExpenses(serviceExpenses.filter((_, i) => i !== index));
+  };
+
+  const updateExpense = (index: number, field: keyof ServiceExpenseFormData, value: string | number) => {
+    const updatedExpenses = [...serviceExpenses];
+    updatedExpenses[index] = {
+      ...updatedExpenses[index],
+      [field]: value,
+    };
+    setServiceExpenses(updatedExpenses);
+  };
+
+  const saveServiceExpenses = async (serviceId: string) => {
+    if (serviceExpenses.length === 0) return;
+
+    try {
+      const expensesToSave = serviceExpenses.map(expense => ({
+        service_id: serviceId,
+        expense_name: expense.expense_name,
+        expense_description: expense.expense_description || null,
+        amount: expense.amount,
+        expense_date: expense.expense_date,
+        category: expense.category || null,
+        created_by: user?.id,
+      }));
+
+      const { error } = await (supabase as any)
+        .from("service_expenses")
+        .insert(expensesToSave);
+
+      if (error) throw error;
+    } catch (error) {
+      console.error("Error saving service expenses:", error);
+      throw error;
+    }
+  };
+
+  const fetchServiceExpenses = async (serviceId: string) => {
+    try {
+      const { data, error } = await (supabase as any)
+        .from("service_expenses")
+        .select("*")
+        .eq("service_id", serviceId)
+        .order("expense_date", { ascending: false });
+
+      if (error) throw error;
+      setServiceExpenses((data as ServiceExpense[]) || []);
+    } catch (error) {
+      console.error("Error fetching service expenses:", error);
+    }
   };
 
   const openDialog = async (service?: Service) => {
@@ -566,38 +673,48 @@ export default function Services() {
         customer_phone: service.customers?.phone || "",
         service_name: service.service_name,
         service_category: service.service_category,
-        service_price: service.service_price.toString(),
+        service_price: service.service_price,
         staff_member_id: service.staff_member_id || "",
-        status: service.status,
+        status: service.status as "pending" | "completed" | "cancelled",
         date_time: new Date(service.date_time).toISOString().slice(0, 16),
         notes: service.notes || "",
-        commission_rate: service.commission_rate?.toString() || "",
+        commission_rate: service.commission_rate || 0,
       });
       
-      // Fetch existing service products
+      // Fetch existing service products and expenses
       try {
-        const { data: existingProducts, error } = await supabase
-          .from("service_products")
-          .select(`
-            *,
-            inventory_items (name, unit_price)
-          `)
-          .eq("service_id", service.id);
+        const [productsResponse, expensesResponse] = await Promise.all([
+          supabase
+            .from("service_products")
+            .select(`
+              *,
+              inventory_items (name, unit_price)
+            `)
+            .eq("service_id", service.id),
+          (supabase as any)
+            .from("service_expenses")
+            .select("*")
+            .eq("service_id", service.id)
+            .order("expense_date", { ascending: false })
+        ]);
 
-        if (error) throw error;
+        if (productsResponse.error) throw productsResponse.error;
+        if (expensesResponse.error) throw expensesResponse.error;
         
         // Transform the data to match our ServiceProduct interface
-        const transformedProducts = (existingProducts || []).map(sp => ({
-          inventory_item_id: sp.inventory_item_id,
+        const transformedProducts = (productsResponse.data || []).map(sp => ({
+          inventory_item_id: (sp as any).inventory_item_id || (sp as any).product_id,
           quantity: sp.quantity,
           price_per_unit: sp.price_per_unit,
           total_price: sp.total_price || 0,
         }));
         
         setServiceProducts(transformedProducts);
+        setServiceExpenses((expensesResponse.data as ServiceExpense[]) || []);
       } catch (error) {
-        console.error("Error fetching service products:", error);
+        console.error("Error fetching service data:", error);
         setServiceProducts([]);
+        setServiceExpenses([]);
       }
     } else {
       setEditingService(null);
@@ -608,12 +725,12 @@ export default function Services() {
         customer_phone: "",
         service_name: "",
         service_category: "",
-        service_price: "",
+        service_price: 0,
         staff_member_id: "",
         status: "pending",
         date_time: new Date().toISOString().slice(0, 16),
         notes: "",
-        commission_rate: "",
+        commission_rate: 0,
       });
       setServiceProducts([]);
     }
@@ -711,7 +828,7 @@ export default function Services() {
       // Update worker earnings if staff member is assigned
       if (service.staff_member_id) {
         try {
-          await updateWorkerEarnings(service.staff_member_id, service.service_price, service.commission_rate);
+          await updateWorkerEarnings(service.staff_member_id, service.service_price, service.date_time);
           console.log('Worker earnings updated');
         } catch (earningsError) {
           console.warn('Warning: Failed to update worker earnings:', earningsError);
@@ -1051,36 +1168,70 @@ export default function Services() {
         </CardContent>
       </Card>
 
-      {/* Service Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={(open) => {
-        if (!open) {
+      {/* Right Side Panel Overlay */}
+      {isDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => {
+              setIsDialogOpen(false);
           setServiceProducts([]);
           setEditingService(null);
           resetForm();
-        }
-        setIsDialogOpen(open);
-      }}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto border-2 border-primary/20 shadow-2xl">
-          <form onSubmit={handleSubmit}>
-            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 -m-6 mb-6 rounded-t-lg border-b-2 border-primary/20">
-              <DialogTitle className="text-primary font-bold">
+            }}
+          />
+          
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-4xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleSubmit} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-6 border-b-2 border-primary/20 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-bold text-primary">
                 {editingService ? "Edit Service" : "Add New Service"}
-              </DialogTitle>
-              <DialogDescription className="text-dark-gray font-medium">
+                    </h2>
+                    <p className="text-dark-gray font-medium mt-1">
                 {editingService ? "Update service information" : "Create a new service for your salon"}
-              </DialogDescription>
-            </DialogHeader>
-                        <div className="grid gap-6 py-4">
-              {/* Customer Selection */}
-              <div className="grid gap-2">
-                <Label className="text-dark-gray font-medium">Customer *</Label>
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setIsDialogOpen(false);
+                      setServiceProducts([]);
+                      setEditingService(null);
+                      resetForm();
+                    }}
+                    className="h-8 w-8 p-0 hover:bg-primary/10 text-primary hover:text-primary/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Customer Selection Card - Full Width */}
+                  <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-primary/5 p-6 rounded-xl border-2 border-primary/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-primary/10 p-2 rounded-lg">
+                        <Users className="h-5 w-5 text-primary" />
+                      </div>
+                      <h3 className="text-lg font-bold text-primary">Customer Selection</h3>
+                    </div>
+                    <div className="space-y-4">
                 <div className="flex gap-2">
                   <Button
                     type="button"
                     variant={isNewCustomer ? "default" : "outline"}
                     size="sm"
                     onClick={() => setIsNewCustomer(false)}
-                    className={!isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
+                          className={!isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
                   >
                     Existing Customer
                   </Button>
@@ -1089,16 +1240,15 @@ export default function Services() {
                     variant={isNewCustomer ? "default" : "outline"}
                     size="sm"
                     onClick={() => setIsNewCustomer(true)}
-                    className={isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
+                          className={isNewCustomer ? "bg-primary text-primary-foreground" : "border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"}
                   >
                     New Customer
                   </Button>
-                </div>
               </div>
 
               {!isNewCustomer ? (
                 <div className="grid gap-2">
-                  <Label htmlFor="customer_id" className="text-dark-gray font-medium">Select Customer *</Label>
+                          <Label htmlFor="customer_id" className="text-dark-gray font-semibold">Select Customer *</Label>
                   
                   {/* Searchable Customer Dropdown */}
                   <div className="relative">
@@ -1106,12 +1256,12 @@ export default function Services() {
                       placeholder="Search customers by name or email..."
                       value={customerSearchQuery}
                       onChange={(e) => setCustomerSearchQuery(e.target.value)}
-                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                              className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                     />
                     
                     {/* Dropdown Results - Only show when searching and no customer selected */}
                     {customerSearchQuery && !formData.customer_id && (
-                      <div className="absolute z-50 w-full mt-1 bg-pure-white border-2 border-primary/20 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                              <div className="absolute z-50 w-full mt-1 bg-pure-white border-2 border-primary/20 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                         {customers
                           .filter(customer => 
                             customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
@@ -1124,12 +1274,12 @@ export default function Services() {
                                 setFormData({ ...formData, customer_id: customer.id });
                                 setCustomerSearchQuery(customer.name); // Show selected customer name
                               }}
-                              className="px-4 py-3 hover:bg-primary/10 cursor-pointer border-b border-primary/10 last:border-b-0 transition-colors duration-150"
+                                      className="px-4 py-3 hover:bg-primary/10 cursor-pointer border-b border-primary/10 last:border-b-0 transition-colors duration-150"
                             >
                               <div className="flex flex-col">
-                                <span className="font-semibold text-dark-gray">{customer.name}</span>
+                                        <span className="font-semibold text-dark-gray">{customer.name}</span>
                                 {customer.email && (
-                                  <span className="text-xs text-medium-gray">{customer.email}</span>
+                                          <span className="text-xs text-medium-gray">{customer.email}</span>
                                 )}
                               </div>
                             </div>
@@ -1140,7 +1290,7 @@ export default function Services() {
                           customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
                           (customer.email && customer.email.toLowerCase().includes(customerSearchQuery.toLowerCase()))
                         ).length === 0 && (
-                          <div className="px-4 py-3 text-medium-gray text-center">
+                                  <div className="px-4 py-3 text-medium-gray text-center">
                             No customers found matching "{customerSearchQuery}"
                           </div>
                         )}
@@ -1149,9 +1299,9 @@ export default function Services() {
                     
                     {/* Selected Customer Display */}
                     {formData.customer_id && (
-                      <div className="mt-2 p-2 bg-primary/10 border-2 border-primary/20 rounded-lg">
-                        <p className="text-sm text-dark-gray">
-                          <span className="font-semibold">Selected:</span> {
+                              <div className="mt-2 p-3 bg-primary/10 border-2 border-primary/20 rounded-lg">
+                                <p className="text-sm text-dark-gray">
+                                  <span className="font-semibold">Selected:</span> {
                             customers.find(c => c.id === formData.customer_id)?.name || 'Unknown Customer'
                           }
                         </p>
@@ -1160,7 +1310,7 @@ export default function Services() {
                     
                     {/* Search Results Count - Only show when searching and no customer selected */}
                     {customerSearchQuery && !formData.customer_id && (
-                      <p className="text-xs text-medium-gray mt-1">
+                              <p className="text-xs text-medium-gray mt-1">
                         {customers.filter(customer => 
                           customer.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
                           (customer.email && customer.email.toLowerCase().includes(customerSearchQuery.toLowerCase()))
@@ -1170,66 +1320,77 @@ export default function Services() {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="customer_name" className="text-dark-gray font-medium">Customer Name *</Label>
+                            <Label htmlFor="customer_name" className="text-dark-gray font-semibold">Customer Name *</Label>
                     <Input
                       id="customer_name"
                       value={formData.customer_name}
                       onChange={(e) => handleInputChange('customer_name', e.target.value)}
                       required
-                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                              placeholder="Enter customer name"
+                              className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="customer_email" className="text-dark-gray font-medium">Customer Email</Label>
+                            <Label htmlFor="customer_email" className="text-dark-gray font-semibold">Customer Email</Label>
                     <Input
                       id="customer_email"
                       type="email"
                       value={formData.customer_email}
                       onChange={(e) => handleInputChange('customer_email', e.target.value)}
-                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                              placeholder="Enter email address"
+                              className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                     />
                   </div>
-                  <div className="grid gap-2 col-span-2">
-                    <Label htmlFor="customer_phone" className="text-dark-gray font-medium">Customer Phone</Label>
+                          <div className="grid gap-2 md:col-span-2">
+                            <Label htmlFor="customer_phone" className="text-dark-gray font-semibold">Customer Phone</Label>
                     <Input
                       id="customer_phone"
                       value={formData.customer_phone}
                       onChange={(e) => handleInputChange('customer_phone', e.target.value)}
-                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                              placeholder="Enter phone number"
+                              className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                     />
                   </div>
                 </div>
               )}
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-4">
+                  {/* Service Details Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-accent/5 p-6 rounded-xl border-2 border-accent/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-accent/10 p-2 rounded-lg">
+                        <Scissors className="h-5 w-5 text-accent" />
+                      </div>
+                      <h3 className="text-lg font-bold text-accent">Service Details</h3>
+                    </div>
+                    <div className="space-y-4">
               <div className="grid gap-2">
-                <Label htmlFor="service_name" className="text-dark-gray font-medium">Service Name *</Label>
+                        <Label htmlFor="service_name" className="text-dark-gray font-semibold">Service Name *</Label>
                 <Input
                   id="service_name"
                   value={formData.service_name}
                   onChange={(e) => handleInputChange('service_name', e.target.value)}
                   required
-                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                          placeholder="Enter service name"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="service_category" className="text-dark-gray font-medium">Category *</Label>
+                        <Label htmlFor="service_category" className="text-dark-gray font-semibold">Category *</Label>
                 <Input
                   id="service_category"
                   value={formData.service_category}
                   onChange={(e) => handleInputChange('service_category', e.target.value)}
                   required
                   placeholder="e.g., Haircut, Coloring, Styling"
-                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                 />
               </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="service_price" className="text-dark-gray font-medium">Price *</Label>
+                        <Label htmlFor="service_price" className="text-dark-gray font-semibold">Price *</Label>
                 <Input
                   id="service_price"
                   type="number"
@@ -1237,11 +1398,12 @@ export default function Services() {
                   value={formData.service_price}
                   onChange={(e) => handleInputChange('service_price', parseFloat(e.target.value) || 0)}
                   required
-                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                          placeholder="0.00"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                 />
               </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="commission_rate" className="text-dark-gray font-medium">Commission Rate (%)</Label>
+                        <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
                   <Input
                     id="commission_rate"
                     type="number"
@@ -1251,22 +1413,31 @@ export default function Services() {
                     value={formData.commission_rate}
                     onChange={(e) => handleInputChange('commission_rate', parseFloat(e.target.value) || 0)}
                     placeholder="Leave empty for worker default"
-                    className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                   />
-                  <p className="text-xs text-gray-500">
+                        <p className="text-xs text-medium-gray">
                     Custom commission rate for this service. If empty, uses worker's default rate.
                   </p>
+                      </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+                  {/* Service Scheduling Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-medium-gray/5 p-6 rounded-xl border-2 border-medium-gray/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-medium-gray/10 p-2 rounded-lg">
+                        <Calendar className="h-5 w-5 text-medium-gray" />
+                      </div>
+                      <h3 className="text-lg font-bold text-medium-gray">Service Scheduling</h3>
+                    </div>
+                    <div className="space-y-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="staff_member_id" className="text-dark-gray font-medium">Staff Member</Label>
+                        <Label htmlFor="staff_member_id" className="text-dark-gray font-semibold">Staff Member</Label>
                   <Select
                     value={formData.staff_member_id}
                     onValueChange={(value) => setFormData({ ...formData, staff_member_id: value })}
                   >
-                    <SelectTrigger className="border-2 border-primary/20 focus:border-primary focus:ring-primary">
+                          <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
                       <SelectValue placeholder="Select staff member (optional)" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1278,17 +1449,14 @@ export default function Services() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="status" className="text-dark-gray font-medium">Status *</Label>
+                        <Label htmlFor="status" className="text-dark-gray font-semibold">Status *</Label>
                   <Select
                     value={formData.status}
-                    onValueChange={(value) => setFormData({ ...formData, status: value })}
+                    onValueChange={(value) => setFormData({ ...formData, status: value as "pending" | "completed" | "cancelled" })}
                     required
                   >
-                    <SelectTrigger className="border-2 border-primary/20 focus:border-primary focus:ring-primary">
+                          <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1300,28 +1468,27 @@ export default function Services() {
                   </Select>
                 </div>
               <div className="grid gap-2">
-                <Label htmlFor="date_time" className="text-dark-gray font-medium">Date & Time *</Label>
+                        <Label htmlFor="date_time" className="text-dark-gray font-semibold">Date & Time *</Label>
                 <Input
                   id="date_time"
                   type="datetime-local"
                   value={formData.date_time}
                   onChange={(e) => handleInputChange('date_time', e.target.value)}
                   required
-                  className="border-2 border-primary/20 focus:border-primary focus:ring-primary"
+                          className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
                 />
+                      </div>
               </div>
               </div>
 
-              {/* Inventory Items Section */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label className="text-dark-gray font-medium">Inventory Items Used</Label>
-                    {inventoryItems.length === 0 && (
-                      <p className="text-sm text-amber-600 mt-1">
-                        ⚠️ No inventory items available. Please add items in the Inventory tab first.
-                      </p>
-                    )}
+                  {/* Inventory Items Card - Full Width */}
+                  <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-primary/5 p-6 rounded-xl border-2 border-primary/10 shadow-lg">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-primary/10 p-2 rounded-lg">
+                          <Package className="h-5 w-5 text-primary" />
+                        </div>
+                        <h3 className="text-lg font-bold text-primary">Inventory Items Used</h3>
                   </div>
                   <Button
                     type="button"
@@ -1329,22 +1496,29 @@ export default function Services() {
                     size="sm"
                     onClick={addServiceProduct}
                     disabled={inventoryItems.length === 0}
-                    className="text-blue-600 border-blue-300 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-primary border-primary/20 hover:bg-primary/10 hover:border-primary/30 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     Add Inventory Item
                   </Button>
                 </div>
+                    {inventoryItems.length === 0 && (
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg mb-4">
+                        <p className="text-sm text-amber-700">
+                          ⚠️ No inventory items available. Please add items in the Inventory tab first.
+                        </p>
+                      </div>
+                    )}
                 
                 {serviceProducts.length > 0 && (
                   <div className="space-y-3">
                     {/* Table Headers */}
-                    <div className="grid grid-cols-12 gap-3 p-3 bg-gray-100 rounded-lg border border-gray-200">
-                      <div className="col-span-4 font-medium text-dark-gray">Inventory Item</div>
-                      <div className="col-span-2 font-medium text-dark-gray">Quantity</div>
-                      <div className="col-span-2 font-medium text-dark-gray">Price</div>
-                      <div className="col-span-2 font-medium text-dark-gray">Total</div>
-                      <div className="col-span-2 font-medium text-dark-gray">Actions</div>
+                        <div className="grid grid-cols-12 gap-3 p-3 bg-primary/5 rounded-lg border border-primary/20">
+                          <div className="col-span-4 font-semibold text-dark-gray">Inventory Item</div>
+                          <div className="col-span-2 font-semibold text-dark-gray">Quantity</div>
+                          <div className="col-span-2 font-semibold text-dark-gray">Price</div>
+                          <div className="col-span-2 font-semibold text-dark-gray">Total</div>
+                          <div className="col-span-2 font-semibold text-dark-gray">Actions</div>
                     </div>
                                          {serviceProducts.map((product, index) => (
                        <div key={index} className={`grid grid-cols-12 gap-3 p-3 rounded-lg border ${
@@ -1376,7 +1550,7 @@ export default function Services() {
                                }
                              }}
                           >
-                            <SelectTrigger className="border-cream focus:border-primary focus:ring-primary">
+                                <SelectTrigger className="border-primary/20 focus:border-primary focus:ring-primary">
                               <SelectValue placeholder="Select inventory item" />
                             </SelectTrigger>
                             <SelectContent>
@@ -1401,7 +1575,7 @@ export default function Services() {
                             value={product.quantity}
                             onChange={(e) => updateServiceProduct(index, 'quantity', parseInt(e.target.value) || 1)}
                             placeholder="Qty"
-                            className="border-cream focus:border-primary focus:ring-primary"
+                                className="border-primary/20 focus:border-primary focus:ring-primary"
                           />
                         </div>
                         <div className="col-span-2">
@@ -1411,11 +1585,11 @@ export default function Services() {
                             value={product.price_per_unit}
                             onChange={(e) => updateServiceProduct(index, 'price_per_unit', parseFloat(e.target.value) || 0)}
                             placeholder="Price"
-                            className="border-cream focus:border-primary focus:ring-primary"
+                                className="border-primary/20 focus:border-primary focus:ring-primary"
                           />
                         </div>
                         <div className="col-span-2 flex items-center">
-                                                     <span className="text-sm font-medium text-dark-gray">
+                              <span className="text-sm font-medium text-dark-gray">
                              {formatCurrency(product.quantity * product.price_per_unit)}
                            </span>
                         </div>
@@ -1435,8 +1609,8 @@ export default function Services() {
                     
                                         <div className="flex justify-end">
                       <div className="text-right">
-                        <div className="text-sm text-gray-600">Total Inventory Items:</div>
-                        <div className="text-lg font-semibold text-blue-600">
+                            <div className="text-sm text-medium-gray">Total Inventory Items:</div>
+                            <div className="text-lg font-semibold text-primary">
                           {formatCurrency(serviceProducts.reduce((total, product) => total + (product.quantity * product.price_per_unit), 0))}
                         </div>
                       </div>
@@ -1445,37 +1619,164 @@ export default function Services() {
                 )}
               </div>
 
+              {/* Service Expenses Section */}
+              <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-medium-gray/5 p-6 rounded-xl border-2 border-medium-gray/10 shadow-lg">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="bg-medium-gray/10 p-2 rounded-lg">
+                      <DollarSign className="h-5 w-5 text-medium-gray" />
+                    </div>
+                    <h3 className="text-lg font-bold text-medium-gray">Service Expenses</h3>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={addExpense}
+                    className="bg-medium-gray hover:bg-medium-gray/90 text-white"
+                    size="sm"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Expense
+                  </Button>
+                </div>
+                
+                <p className="text-sm text-dark-gray mb-4">
+                  Track expenses associated with this service for budget management. These expenses are not included in the customer's bill.
+                </p>
+
+                {serviceExpenses.length > 0 && (
+                  <div className="space-y-3">
+                    {/* Table Headers */}
+                    <div className="grid grid-cols-12 gap-3 p-3 bg-medium-gray/5 rounded-lg border border-medium-gray/20">
+                      <div className="col-span-3 font-semibold text-dark-gray">Expense Name</div>
+                      <div className="col-span-2 font-semibold text-dark-gray">Amount</div>
+                      <div className="col-span-2 font-semibold text-dark-gray">Date</div>
+                      <div className="col-span-2 font-semibold text-dark-gray">Category</div>
+                      <div className="col-span-2 font-semibold text-dark-gray">Description</div>
+                      <div className="col-span-1 font-semibold text-dark-gray">Actions</div>
+                    </div>
+
+                    {serviceExpenses.map((expense, index) => (
+                      <div key={index} className="grid grid-cols-12 gap-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                        <div className="col-span-3">
+                          <Input
+                            value={expense.expense_name}
+                            onChange={(e) => updateExpense(index, 'expense_name', e.target.value)}
+                            placeholder="Expense name"
+                            className="border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={expense.amount}
+                            onChange={(e) => updateExpense(index, 'amount', parseFloat(e.target.value) || 0)}
+                            placeholder="0.00"
+                            className="border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <Input
+                            type="date"
+                            value={expense.expense_date}
+                            onChange={(e) => updateExpense(index, 'expense_date', e.target.value)}
+                            className="border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <Input
+                            value={expense.category || ''}
+                            onChange={(e) => updateExpense(index, 'category', e.target.value)}
+                            placeholder="Category"
+                            className="border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <Input
+                            value={expense.expense_description || ''}
+                            onChange={(e) => updateExpense(index, 'expense_description', e.target.value)}
+                            placeholder="Description"
+                            className="border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray"
+                          />
+                        </div>
+                        <div className="col-span-1 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => removeExpense(index)}
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <div className="flex justify-end">
+                      <div className="text-right">
+                        <div className="text-sm text-medium-gray">Total Expenses:</div>
+                        <div className="text-lg font-semibold text-medium-gray">
+                          {formatCurrency(serviceExpenses.reduce((total, expense) => total + expense.amount, 0))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+                  {/* Notes Card - Full Width */}
+                  <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-accent/5 p-6 rounded-xl border-2 border-accent/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-accent/10 p-2 rounded-lg">
+                        <FileText className="h-5 w-5 text-accent" />
+                      </div>
+                      <h3 className="text-lg font-bold text-accent">Additional Notes</h3>
+                    </div>
               <div className="grid gap-2">
-                <Label htmlFor="notes" className="text-dark-gray font-medium">Notes</Label>
+                      <Label htmlFor="notes" className="text-dark-gray font-semibold">Service Notes</Label>
                 <Textarea
                   id="notes"
                   value={formData.notes}
                   onChange={(e) => handleInputChange('notes', e.target.value)}
-                  placeholder="Additional notes about the service..."
-                  rows={3}
-                  className="border-cream focus:border-primary focus:ring-primary"
+                        placeholder="Add any additional notes about the service, customer preferences, or special requirements..."
+                        rows={4}
+                        className="border-2 border-accent/20 focus:border-accent focus:ring-accent resize-none"
                 />
               </div>
             </div>
-            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20">
-              <Button type="button" variant="outline" onClick={() => {
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 border-t-2 border-primary/20 shadow-lg">
+                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => {
                 setIsDialogOpen(false);
                 setServiceProducts([]);
                 setEditingService(null);
                 resetForm();
-              }} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30">
+                    }} 
+                    className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 w-full sm:w-auto"
+                  >
                 Cancel
               </Button>
               <Button 
                 type="submit" 
-                className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
               >
-                {editingService ? "Update" : "Create"}
+                    {editingService ? "Update Service" : "Create Service"}
               </Button>
-            </DialogFooter>
+                </div>
+              </div>
           </form>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </div>
+      )}
 
       {/* Receipt Dialog */}
       <ReceiptDialog
@@ -1484,9 +1785,17 @@ export default function Services() {
         service={selectedService}
       />
 
-      {/* Inventory Availability Check Dialog */}
-      <Dialog open={isInventoryCheckOpen} onOpenChange={setIsInventoryCheckOpen}>
-        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+      {/* Inventory Availability Check Modal */}
+      {isInventoryCheckOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsInventoryCheckOpen(false)}
+          />
+          
+          {/* Modal Content */}
+          <div className="relative bg-white rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto mx-4">
           {pendingServiceCompletion && (
             <InventoryAvailabilityCheck
               serviceId={pendingServiceCompletion.id}
@@ -1497,8 +1806,9 @@ export default function Services() {
               }}
             />
           )}
-        </DialogContent>
-      </Dialog>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

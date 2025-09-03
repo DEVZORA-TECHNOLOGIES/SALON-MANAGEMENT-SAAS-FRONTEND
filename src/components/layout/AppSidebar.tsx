@@ -13,6 +13,7 @@ import {
   User,
   DollarSign,
   BarChart3,
+  Repeat,
 } from "lucide-react";
 import {
   Sidebar,
@@ -35,6 +36,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 const allMenuItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, adminOnly: true },
   { title: "Services", url: "/services", icon: ClipboardList, adminOnly: false },
+  { title: "Periodic Services", url: "/periodic-services", icon: Repeat, adminOnly: false },
   { title: "Customers", url: "/customers", icon: Users, adminOnly: false },
   { title: "Workers", url: "/workers", icon: UserCheck, adminOnly: true },
   { title: "Inventory", url: "/inventory", icon: Package, adminOnly: false },

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -991,45 +991,60 @@ export default function Inventory() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 bg-cream p-1 border border-cream">
+        <TabsList className="grid w-full grid-cols-3 bg-gradient-to-r from-cream to-light-cream p-2 border-2 border-cream/50 shadow-lg rounded-lg">
           <TabsTrigger 
             value="inventory" 
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
           >
-            <Package className="mr-2 h-4 w-4" />
-            Inventory Items
+            <Package className="mr-2 h-5 w-5" />
+            <span className="font-semibold">Inventory Items</span>
           </TabsTrigger>
           <TabsTrigger 
             value="shop" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
+            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-accent/30 font-bold text-dark-gray hover:bg-accent/10 hover:text-accent transition-all duration-200 rounded-md border-2 border-transparent"
           >
-            <ShoppingCart className="mr-2 h-4 w-4" />
-            Shop
+            <ShoppingCart className="mr-2 h-5 w-5" />
+            <span className="font-semibold">Shop</span>
           </TabsTrigger>
           <TabsTrigger 
             value="transactions" 
-            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-lg font-semibold text-dark-gray hover:bg-light-cream"
+            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-medium-gray/30 font-bold text-dark-gray hover:bg-medium-gray/10 hover:text-medium-gray transition-all duration-200 rounded-md border-2 border-transparent"
           >
-            <BarChart3 className="mr-2 h-4 w-4" />
-            Transactions
+            <BarChart3 className="mr-2 h-5 w-5" />
+            <span className="font-semibold">Transactions</span>
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="inventory" className="mt-6">
-          <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
-            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
-              <CardTitle className="text-primary font-bold">Inventory Management</CardTitle>
-              <CardDescription className="text-dark-gray font-medium">
+          <Card className="border-2 border-primary/20 shadow-xl bg-gradient-to-br from-pure-white to-primary/8">
+            <CardHeader className="bg-gradient-to-r from-primary/15 to-accent/15 border-b-2 border-primary/30 shadow-md">
+              <CardTitle className="text-primary font-bold text-2xl flex items-center gap-3">
+                <Package className="h-6 w-6" />
+                Inventory Management
+              </CardTitle>
+              <CardDescription className="text-dark-gray font-semibold text-base">
                 Monitor stock levels, add new items, and manage your inventory
               </CardDescription>
-              <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-primary" />
-                <Input
-                  placeholder="Search inventory..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="max-w-sm border-2 border-primary/20 focus:border-primary focus:ring-primary"
-                />
+              <div className="flex items-center space-x-3 mt-4">
+                <div className="flex items-center space-x-2 bg-primary/10 px-3 py-2 rounded-lg border-2 border-primary/20">
+                  <Search className="h-5 w-5 text-primary" />
+                  <Input
+                    placeholder="Search inventory..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="max-w-sm border-2 border-primary/30 focus:border-primary focus:ring-primary bg-pure-white shadow-sm"
+                  />
+                </div>
+                <div className="flex items-center gap-4 text-sm">
+                  <div className="flex items-center gap-2 bg-accent/10 px-3 py-2 rounded-lg border-2 border-accent/20">
+                    <AlertTriangle className="h-4 w-4 text-accent" />
+                    <span className="font-semibold text-accent">{lowStockItems.length} Low Stock</span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-medium-gray/10 px-3 py-2 rounded-lg border-2 border-medium-gray/20">
+                    <Calendar className="h-4 w-4 text-medium-gray" />
+                    <span className="font-semibold text-medium-gray">{expiringSoonItems.length} Expiring Soon</span>
+                  </div>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="p-6">
@@ -1127,10 +1142,7 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => {
-                                setEditingItem(item);
-                                setIsDialogOpen(true);
-                              }}
+                              onClick={() => openDialog(item)}
                               className="text-medium-gray hover:text-medium-gray/80 hover:bg-medium-gray/10 border border-medium-gray/20"
                             >
                               <Edit className="h-4 w-4" />
@@ -1166,20 +1178,42 @@ export default function Inventory() {
         </TabsContent>
 
         <TabsContent value="shop" className="mt-6">
-          <Card className="border-2 border-accent/10 shadow-lg bg-gradient-to-br from-pure-white to-accent/5">
-            <CardHeader className="bg-gradient-to-r from-accent/10 to-cream/10 border-b-2 border-accent/20">
-              <CardTitle className="text-accent font-bold">Product Shop</CardTitle>
-              <CardDescription className="text-dark-gray font-medium">
+          <Card className="border-2 border-accent/40 shadow-xl bg-gradient-to-br from-pure-white to-accent/20">
+            <CardHeader className="bg-gradient-to-r from-accent/25 to-cream/25 border-b-2 border-accent/50 shadow-md">
+              <CardTitle className="text-accent font-bold text-2xl flex items-center gap-3">
+                <ShoppingCart className="h-6 w-6" />
+                Product Shop
+              </CardTitle>
+              <CardDescription className="text-dark-gray font-semibold text-base">
                 Browse and purchase products from your inventory
               </CardDescription>
-              <div className="flex items-center space-x-2">
-                <Search className="h-4 w-4 text-accent" />
-                <Input
-                  placeholder="Search products..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="max-w-sm border-2 border-accent/20 focus:border-accent focus:ring-accent"
-                />
+              <div className="flex items-center justify-between mt-4">
+                <div className="flex items-center space-x-2 bg-accent/15 px-3 py-2 rounded-lg border-2 border-accent/30">
+                  <Search className="h-5 w-5 text-accent" />
+                  <Input
+                    placeholder="Search products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="max-w-sm border-2 border-accent/40 focus:border-accent focus:ring-accent bg-pure-white shadow-sm"
+                  />
+                </div>
+                {cart.itemCount > 0 && (
+                  <div className="flex items-center gap-3">
+                    <div className="bg-accent/20 px-4 py-2 rounded-lg border-2 border-accent/40">
+                      <span className="font-bold text-accent">Cart: {cart.itemCount} items</span>
+                    </div>
+                    <div className="bg-primary/20 px-4 py-2 rounded-lg border-2 border-primary/40">
+                      <span className="font-bold text-primary">Total: {formatCurrency(cart.total)}</span>
+                    </div>
+                    <Button
+                      onClick={() => setIsCheckoutOpen(true)}
+                      className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg border-2 border-accent/30"
+                    >
+                      <CreditCard className="mr-2 h-4 w-4" />
+                      Checkout
+                    </Button>
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent className="p-6">
@@ -1188,57 +1222,62 @@ export default function Inventory() {
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent"></div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                   {filteredItems.map((item) => (
-                    <div key={item.id} className="bg-pure-white border-2 border-accent/20 rounded-lg p-4 hover:shadow-md hover:border-accent/40 transition-all duration-200 transform hover:scale-[1.02]">
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-dark-gray text-lg">{item.name}</h3>
+                    <div key={item.id} className="bg-pure-white border border-accent/20 rounded-lg p-4 hover:bg-accent/5 hover:border-accent/40 transition-all duration-200 shadow-sm">
+                      {/* Header */}
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-dark-gray text-sm mb-1 truncate">{item.name}</h3>
                           {item.supplier && (
-                            <p className="text-sm text-medium-gray flex items-center gap-1">
-                              <Tag className="h-3 w-3" />
-                              {item.supplier}
-                            </p>
+                            <p className="text-xs text-medium-gray truncate">{item.supplier}</p>
                           )}
                         </div>
-                        {item.category_id && (
-                          <div className="ml-2">
-                            {getCategoryBadge(categories.find(c => c.id === item.category_id)?.name || 'Unknown')}
+                        <div className="ml-2 flex-shrink-0">
+                          {getStockStatusBadge(item.current_stock, item.min_stock_level)}
+                        </div>
+                      </div>
+                      
+                      {/* Price */}
+                      <div className="mb-3">
+                        <span className="text-lg font-bold text-accent">{formatCurrency(item.unit_price)}</span>
+                      </div>
+                      
+                      {/* Stock Info */}
+                      <div className="mb-3 space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-medium-gray">Stock:</span>
+                          <span className="font-medium text-dark-gray">{item.current_stock}</span>
+                        </div>
+                        {item.expiry_date && (
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-medium-gray">Expires:</span>
+                            <span className="font-medium text-dark-gray">{new Date(item.expiry_date).toLocaleDateString()}</span>
                           </div>
                         )}
                       </div>
                       
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-2xl font-bold text-accent bg-accent/10 px-3 py-1 rounded-lg border-2 border-accent/20">{formatCurrency(item.unit_price)}</span>
-                          {getStockStatusBadge(item.current_stock, item.min_stock_level)}
-                        </div>
-                        
-                        <div className="text-sm text-dark-gray bg-light-cream/50 p-3 rounded-lg border border-cream/30">
-                          <p className="font-semibold text-primary">Available: {item.current_stock} units</p>
-                          {item.expiry_date && (
-                            <p className="text-medium-gray">Expires: {new Date(item.expiry_date).toLocaleDateString()}</p>
-                          )}
-                        </div>
-                        
-                        <Button
-                          onClick={() => addToCart(item)}
-                          disabled={item.current_stock <= 0}
-                          className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] text-accent-foreground shadow-lg border-2 border-accent/20 hover:border-accent/40"
-                        >
-                          <ShoppingCart className="mr-2 h-4 w-4" />
-                          {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
-                        </Button>
-                      </div>
+                      {/* Add to Cart Button */}
+                      <Button
+                        onClick={() => addToCart(item)}
+                        disabled={item.current_stock <= 0}
+                        size="sm"
+                        className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed text-accent-foreground text-xs font-medium py-2 h-8"
+                      >
+                        <ShoppingCart className="mr-1 h-3 w-3" />
+                        {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
+                      </Button>
                     </div>
                   ))}
                   
                   {filteredItems.length === 0 && (
-                    <div className="col-span-full text-center py-8 text-medium-gray">
-                      <div className="flex flex-col items-center gap-2 bg-light-cream/30 p-6 rounded-lg border-2 border-cream/20">
-                        <ShoppingCart className="h-12 w-12 text-accent" />
-                        <p className="font-semibold text-dark-gray">No products found</p>
-                        <p className="text-sm text-medium-gray">Try adjusting your search or add new inventory items</p>
+                    <div className="col-span-full text-center py-8">
+                      <div className="flex flex-col items-center gap-3 bg-cream/20 p-6 rounded-lg border border-accent/20">
+                        <ShoppingCart className="h-8 w-8 text-accent" />
+                        <div className="space-y-1">
+                          <p className="font-semibold text-dark-gray">No products found</p>
+                          <p className="text-sm text-medium-gray">Try adjusting your search or add new inventory items</p>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1249,12 +1288,26 @@ export default function Inventory() {
         </TabsContent>
 
         <TabsContent value="transactions" className="mt-6">
-          <Card className="border-2 border-medium-gray/10 shadow-lg bg-gradient-to-br from-pure-white to-medium-gray/5">
-            <CardHeader className="bg-gradient-to-r from-medium-gray/10 to-cream/10 border-b-2 border-medium-gray/20">
-              <CardTitle className="text-medium-gray font-bold">Transaction History</CardTitle>
-              <CardDescription className="text-dark-gray font-medium">
+          <Card className="border-2 border-medium-gray/20 shadow-xl bg-gradient-to-br from-pure-white to-medium-gray/8">
+            <CardHeader className="bg-gradient-to-r from-medium-gray/15 to-cream/15 border-b-2 border-medium-gray/30 shadow-md">
+              <CardTitle className="text-medium-gray font-bold text-2xl flex items-center gap-3">
+                <BarChart3 className="h-6 w-6" />
+                Transaction History
+              </CardTitle>
+              <CardDescription className="text-dark-gray font-semibold text-base">
                 View all inventory transactions and stock movements
               </CardDescription>
+              <div className="flex items-center gap-4 mt-4">
+                <div className="bg-medium-gray/15 px-4 py-2 rounded-lg border-2 border-medium-gray/25">
+                  <span className="font-bold text-medium-gray">Total Transactions: {transactions.length}</span>
+                </div>
+                <div className="bg-accent/15 px-4 py-2 rounded-lg border-2 border-accent/25">
+                  <span className="font-bold text-accent">Stock In: {transactions.filter(t => t.transaction_type === 'stock_in').length}</span>
+                </div>
+                <div className="bg-primary/15 px-4 py-2 rounded-lg border-2 border-primary/25">
+                  <span className="font-bold text-primary">Stock Out: {transactions.filter(t => t.transaction_type === 'stock_out').length}</span>
+                </div>
+              </div>
             </CardHeader>
             <CardContent className="p-6">
               {isLoading ? (
@@ -1264,36 +1317,36 @@ export default function Inventory() {
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-gradient-to-r from-medium-gray/10 to-cream/10 hover:bg-gradient-to-r hover:from-medium-gray/20 hover:to-cream/20">
-                      <TableHead className="text-medium-gray font-bold">Date</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Item</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Type</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Quantity</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Unit Price</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Total Amount</TableHead>
-                      <TableHead className="text-medium-gray font-bold">Reason</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-right">Actions</TableHead>
+                    <TableRow className="bg-gradient-to-r from-medium-gray/15 to-cream/15 hover:bg-gradient-to-r hover:from-medium-gray/25 hover:to-cream/25 border-b-2 border-medium-gray/30">
+                      <TableHead className="text-medium-gray font-bold text-base">Date</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Item</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Type</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Quantity</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Unit Price</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Total Amount</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base">Reason</TableHead>
+                      <TableHead className="text-medium-gray font-bold text-base text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {transactions.map((transaction) => (
                       <TableRow key={transaction.id} className="hover:bg-medium-gray/5 border-b border-medium-gray/10 hover:border-b-medium-gray/20 transition-all">
                         <TableCell>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg border border-primary/20">
                             <Calendar className="h-4 w-4 text-primary" />
-                            <span className="text-sm text-dark-gray">{formatDate(transaction.created_at)}</span>
+                            <span className="text-sm font-semibold text-dark-gray">{formatDate(transaction.created_at)}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="font-semibold text-dark-gray">{transaction.inventory_items.name}</TableCell>
+                        <TableCell className="font-bold text-dark-gray text-base">{transaction.inventory_items.name}</TableCell>
                         <TableCell>
                           {getTransactionTypeBadge(transaction.transaction_type)}
                         </TableCell>
-                        <TableCell className="font-medium text-dark-gray">{transaction.quantity}</TableCell>
+                        <TableCell className="font-bold text-dark-gray text-lg">{transaction.quantity}</TableCell>
                         <TableCell>
                           {transaction.unit_price ? (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 bg-accent/10 px-3 py-2 rounded-lg border border-accent/20">
                               <DollarSign className="h-4 w-4 text-accent" />
-                              <span className="text-sm text-dark-gray">{formatCurrency(transaction.unit_price)}</span>
+                              <span className="text-sm font-semibold text-dark-gray">{formatCurrency(transaction.unit_price)}</span>
                             </div>
                           ) : (
                             <span className="text-medium-gray">-</span>
@@ -1301,9 +1354,9 @@ export default function Inventory() {
                         </TableCell>
                         <TableCell>
                           {transaction.total_amount ? (
-                            <div className="flex items-center gap-2">
-                              <DollarSign className="h-4 w-4 text-accent" />
-                              <span className="font-semibold text-dark-gray">{formatCurrency(transaction.total_amount)}</span>
+                            <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg border border-primary/20">
+                              <DollarSign className="h-4 w-4 text-primary" />
+                              <span className="font-bold text-dark-gray text-base">{formatCurrency(transaction.total_amount)}</span>
                             </div>
                           ) : (
                             <span className="text-medium-gray">-</span>
@@ -1311,7 +1364,7 @@ export default function Inventory() {
                         </TableCell>
                         <TableCell>
                           {transaction.reason ? (
-                            <span className="text-sm text-medium-gray bg-light-gray px-2 py-1 rounded">{transaction.reason}</span>
+                            <span className="text-sm text-medium-gray bg-light-gray/50 px-3 py-2 rounded-lg border border-light-gray/50 font-medium">{transaction.reason}</span>
                           ) : (
                             <span className="text-medium-gray">-</span>
                           )}
@@ -1321,7 +1374,7 @@ export default function Inventory() {
                             variant="ghost"
                             size="sm"
                             onClick={() => openReceipt(transaction)}
-                            className="text-accent hover:text-accent/80 hover:bg-accent/10"
+                            className="text-accent hover:text-accent/80 hover:bg-accent/15 border border-accent/20 hover:border-accent/30 transition-all duration-200"
                           >
                             <Receipt className="h-4 w-4" />
                           </Button>
@@ -1347,116 +1400,225 @@ export default function Inventory() {
         </TabsContent>
       </Tabs>
 
-      {/* Item Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-md border-2 border-primary/20">
-          <form onSubmit={handleSubmit}>
-            <DialogHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20 p-6 -m-6 mb-6 rounded-t-lg">
-              <DialogTitle className="text-primary font-bold">
-                {editingItem ? "Edit Item" : "Add New Item"}
-              </DialogTitle>
-              <DialogDescription className="text-dark-gray font-medium">
-                {editingItem ? "Update item information" : "Add a new inventory item"}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4 max-h-96 overflow-y-auto">
-              <div className="grid gap-2">
-                <Label htmlFor="name">Item Name *</Label>
-                <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => handleInputChange('name', e.target.value)}
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <Label htmlFor="current_stock">Current Stock</Label>
-                  <Input
-                    id="current_stock"
-                    type="number"
-                    value={formData.current_stock}
-                    onChange={(e) => handleInputChange('current_stock', parseInt(e.target.value) || 0)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="min_stock_level">Min Stock</Label>
-                  <Input
-                    id="min_stock_level"
-                    type="number"
-                    value={formData.min_stock_level}
-                    onChange={(e) => handleInputChange('min_stock_level', parseInt(e.target.value) || 0)}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="max_stock_level">Max Stock</Label>
-                  <Input
-                    id="max_stock_level"
-                    type="number"
-                    value={formData.max_stock_level}
-                    onChange={(e) => handleInputChange('max_stock_level', parseInt(e.target.value) || 0)}
-                  />
+      {/* Right Side Panel Overlay */}
+      {isDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsDialogOpen(false)}
+          />
+          
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-4xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleSubmit} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-6 border-b-2 border-primary/20 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-bold text-primary">
+                      {editingItem ? "Edit Item" : "Add New Item"}
+                    </h2>
+                    <p className="text-dark-gray font-medium mt-1">
+                      {editingItem ? "Update item information" : "Add a new inventory item"}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsDialogOpen(false)}
+                    className="h-8 w-8 p-0 hover:bg-primary/10 text-primary hover:text-primary/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="unit_price">Unit Price *</Label>
-                <Input
-                  id="unit_price"
-                  type="number"
-                  step="0.01"
-                  value={formData.unit_price}
-                  onChange={(e) => handleInputChange('unit_price', parseFloat(e.target.value) || 0)}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="supplier">Supplier</Label>
-                <Input
-                  id="supplier"
-                  value={formData.supplier}
-                  onChange={(e) => handleInputChange('supplier', e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="expiry_date">Expiry Date</Label>
-                <Input
-                  id="expiry_date"
-                  type="date"
-                  value={formData.expiry_date}
-                  onChange={(e) => handleInputChange('expiry_date', e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="barcode">Barcode</Label>
-                <Input
-                  id="barcode"
-                  value={formData.barcode}
-                  onChange={(e) => handleInputChange('barcode', e.target.value)}
-                />
-              </div>
-            </div>
-            <DialogFooter className="bg-primary/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-primary/20">
-              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)} className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30">
-                Cancel
-              </Button>
-              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg">
-                {editingItem ? "Update" : "Create"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
-      {/* Transaction Dialog */}
-      <Dialog open={isTransactionDialogOpen} onOpenChange={setIsTransactionDialogOpen}>
-        <DialogContent className="sm:max-w-md border-2 border-accent/20">
-          <form onSubmit={handleTransaction}>
-            <DialogHeader className="bg-gradient-to-r from-accent/10 to-cream/10 border-b-2 border-accent/20 p-6 -m-6 mb-6 rounded-t-lg">
-              <DialogTitle className="text-accent font-bold">Stock Transaction</DialogTitle>
-              <DialogDescription className="text-dark-gray font-medium">
-                Record stock movement for {selectedItem?.name}
-              </DialogDescription>
-            </DialogHeader>
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Basic Information Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-primary/5 p-6 rounded-xl border-2 border-primary/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-primary/10 p-2 rounded-lg">
+                        <Package className="h-5 w-5 text-primary" />
+                      </div>
+                      <h3 className="text-lg font-bold text-primary">Basic Information</h3>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="name" className="text-dark-gray font-semibold">Item Name *</Label>
+                        <Input
+                          id="name"
+                          value={formData.name}
+                          onChange={(e) => handleInputChange('name', e.target.value)}
+                          required
+                          placeholder="Enter item name"
+                          className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="grid gap-2">
+                          <Label htmlFor="current_stock" className="text-dark-gray font-semibold">Current Stock</Label>
+                          <Input
+                            id="current_stock"
+                            type="number"
+                            value={formData.current_stock}
+                            onChange={(e) => handleInputChange('current_stock', parseInt(e.target.value) || 0)}
+                            placeholder="0"
+                            className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="min_stock_level" className="text-dark-gray font-semibold">Min Stock Level</Label>
+                          <Input
+                            id="min_stock_level"
+                            type="number"
+                            value={formData.min_stock_level}
+                            onChange={(e) => handleInputChange('min_stock_level', parseInt(e.target.value) || 0)}
+                            placeholder="0"
+                            className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="max_stock_level" className="text-dark-gray font-semibold">Max Stock Level</Label>
+                          <Input
+                            id="max_stock_level"
+                            type="number"
+                            value={formData.max_stock_level}
+                            onChange={(e) => handleInputChange('max_stock_level', parseInt(e.target.value) || 0)}
+                            placeholder="0"
+                            className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Pricing & Supplier Card */}
+                  <div className="bg-gradient-to-br from-pure-white to-accent/5 p-6 rounded-xl border-2 border-accent/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-accent/10 p-2 rounded-lg">
+                        <DollarSign className="h-5 w-5 text-accent" />
+                      </div>
+                      <h3 className="text-lg font-bold text-accent">Pricing & Supplier</h3>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="unit_price" className="text-dark-gray font-semibold">Unit Price *</Label>
+                        <Input
+                          id="unit_price"
+                          type="number"
+                          step="0.01"
+                          value={formData.unit_price}
+                          onChange={(e) => handleInputChange('unit_price', parseFloat(e.target.value) || 0)}
+                          required
+                          placeholder="0.00"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="supplier" className="text-dark-gray font-semibold">Supplier</Label>
+                        <Input
+                          id="supplier"
+                          value={formData.supplier}
+                          onChange={(e) => handleInputChange('supplier', e.target.value)}
+                          placeholder="Enter supplier name"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  {/* Additional Details Card - Full Width */}
+                  <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-medium-gray/5 p-6 rounded-xl border-2 border-medium-gray/10 shadow-lg">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="bg-medium-gray/10 p-2 rounded-lg">
+                        <Tag className="h-5 w-5 text-medium-gray" />
+                      </div>
+                      <h3 className="text-lg font-bold text-medium-gray">Additional Details</h3>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                      <div className="grid gap-2">
+                        <Label htmlFor="expiry_date" className="text-dark-gray font-semibold">Expiry Date</Label>
+                        <Input
+                          id="expiry_date"
+                          type="date"
+                          value={formData.expiry_date}
+                          onChange={(e) => handleInputChange('expiry_date', e.target.value)}
+                          className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="barcode" className="text-dark-gray font-semibold">Barcode</Label>
+                        <Input
+                          id="barcode"
+                          value={formData.barcode}
+                          onChange={(e) => handleInputChange('barcode', e.target.value)}
+                          placeholder="Enter barcode or SKU"
+                          className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 border-t-2 border-primary/20 shadow-lg">
+                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => setIsDialogOpen(false)} 
+                    className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    {editingItem ? "Update Item" : "Create Item"}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Transaction Modal */}
+      {isTransactionDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsTransactionDialogOpen(false)}
+          />
+          
+          {/* Modal Content */}
+          <div className="relative bg-white rounded-lg shadow-2xl max-w-md w-full mx-4">
+            <form onSubmit={handleTransaction}>
+              {/* Modal Header */}
+              <div className="bg-gradient-to-r from-accent/15 to-cream/15 p-6 border-b-2 border-accent/20 rounded-t-lg">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold text-accent">Stock Transaction</h2>
+                    <p className="text-dark-gray font-medium mt-1">
+                      Record stock movement for {selectedItem?.name}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsTransactionDialogOpen(false)}
+                    className="h-8 w-8 p-0 hover:bg-accent/10 text-accent hover:text-accent/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
                 <Label>Transaction Type *</Label>
@@ -1509,15 +1671,29 @@ export default function Inventory() {
                 />
               </div>
             </div>
-            <DialogFooter className="bg-accent/10 p-6 -m-6 mt-6 rounded-b-lg border-t-2 border-accent/20">
-              <Button type="button" variant="outline" onClick={() => setIsTransactionDialogOpen(false)} className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30">
-                Cancel
-              </Button>
-              <Button type="submit" className="bg-accent hover:bg-accent/90 text-accent-foreground shadow-lg">Record Transaction</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              {/* Modal Footer */}
+              <div className="bg-gradient-to-r from-accent/10 to-cream/10 p-6 border-t-2 border-accent/20 rounded-b-lg">
+                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => setIsTransactionDialogOpen(false)} 
+                    className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30 w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="bg-accent hover:bg-accent/90 text-accent-foreground font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    Record Transaction
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Inventory Receipt Dialog */}
       <InventoryReceiptDialog
@@ -1707,18 +1883,38 @@ export default function Inventory() {
         />
       )}
 
-      {/* Checkout Dialog */}
-      <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-green-600" />
-              Checkout
-            </DialogTitle>
-            <DialogDescription>
-              Complete your sale by providing customer information
-            </DialogDescription>
-          </DialogHeader>
+      {/* Checkout Modal */}
+      {isCheckoutOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsCheckoutOpen(false)}
+          />
+          
+          {/* Modal Content */}
+          <div className="relative bg-white rounded-lg shadow-2xl max-w-md w-full mx-4">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-green-50 to-green-100 p-6 border-b-2 border-green-200 rounded-t-lg">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-5 w-5 text-green-600" />
+                  <h2 className="text-xl font-bold text-green-800">Checkout</h2>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsCheckoutOpen(false)}
+                  className="h-8 w-8 p-0 hover:bg-green-100 text-green-600 hover:text-green-700"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="text-green-700 font-medium mt-1">
+                Complete your sale by providing customer information
+              </p>
+            </div>
           
           <div className="space-y-4 py-4">
             <div className="grid gap-2">
@@ -1789,16 +1985,28 @@ export default function Inventory() {
             </div>
           </div>
           
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsCheckoutOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleCheckout} className="bg-green-600 hover:bg-green-700">
-              Complete Sale
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            {/* Modal Footer */}
+            <div className="bg-gradient-to-r from-green-50 to-green-100 p-6 border-t-2 border-green-200 rounded-b-lg">
+              <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setIsCheckoutOpen(false)}
+                  className="border-2 border-green-200 text-green-700 hover:bg-green-100 hover:border-green-300 w-full sm:w-auto"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  onClick={handleCheckout} 
+                  className="bg-green-600 hover:bg-green-700 text-white font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
+                >
+                  Complete Sale
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

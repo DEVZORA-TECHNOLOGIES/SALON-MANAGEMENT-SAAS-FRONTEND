@@ -29,6 +29,7 @@ export const customerValidation = z.object({
     .max(500, "Notes must be less than 500 characters")
     .optional()
     .or(z.literal("")),
+  is_vip: z.boolean().optional().default(false),
 });
 
 // Worker validation schema
@@ -97,6 +98,28 @@ export const serviceValidation = z.object({
     .optional(),
   notes: z.string()
     .max(500, "Notes must be less than 500 characters")
+    .optional()
+    .or(z.literal("")),
+});
+
+// Service expense validation schema
+export const serviceExpenseValidation = z.object({
+  expense_name: z.string()
+    .min(1, "Expense name is required")
+    .max(100, "Expense name must be less than 100 characters")
+    .regex(/^[a-zA-Z0-9\s\-&]+$/, "Expense name can only contain letters, numbers, spaces, hyphens, and ampersands"),
+  expense_description: z.string()
+    .max(500, "Expense description must be less than 500 characters")
+    .optional()
+    .or(z.literal("")),
+  amount: z.union([z.string(), z.number()])
+    .transform((val) => typeof val === 'string' ? parseFloat(val) || 0 : val)
+    .refine((val) => val >= 0.01, "Expense amount must be greater than 0")
+    .refine((val) => val <= 9999.99, "Expense amount must be less than 10,000"),
+  expense_date: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)"),
+  category: z.string()
+    .max(50, "Category must be less than 50 characters")
     .optional()
     .or(z.literal("")),
 });
@@ -261,6 +284,7 @@ export const sanitizePhone = (phone: string): string => {
 export type CustomerFormData = z.infer<typeof customerValidation>;
 export type WorkerFormData = z.infer<typeof workerValidation>;
 export type ServiceFormData = z.infer<typeof serviceValidation>;
+export type ServiceExpenseFormData = z.infer<typeof serviceExpenseValidation>;
 export type ExtendedServiceFormData = z.infer<typeof extendedServiceValidation>;
 export type InventoryItemFormData = z.infer<typeof inventoryItemValidation>;
 export type ExpenseFormData = z.infer<typeof expenseValidation>;

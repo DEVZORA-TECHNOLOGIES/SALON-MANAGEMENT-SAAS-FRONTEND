@@ -10,19 +10,18 @@ import { formatCurrency } from "@/lib/utils";
 
 interface CustomerProductUsage {
   id: string;
-  customer_id: string;
   service_id: string;
   inventory_item_id: string;
-  quantity_used: number;
-  unit_price: number;
-  total_cost: number;
-  used_at: string;
+  quantity: number;
+  price_per_unit: number;
+  total_price: number;
   created_at: string;
   services: {
     service_name: string;
     service_category: string;
     service_price: number;
     date_time: string;
+    customer_id: string;
   };
   inventory_items: {
     name: string;
@@ -46,17 +45,16 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
 
     // Set up real-time subscriptions for automatic updates
     const customerProductUsageSubscription = supabase
-      .channel(`customer_product_usage_${customerId}`)
+      .channel(`service_products_${customerId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
-          table: 'customer_product_usage',
-          filter: `customer_id=eq.${customerId}`
+          table: 'service_products'
         },
         (payload) => {
-          console.log('Customer product usage changed:', payload);
+          console.log('Service products changed:', payload);
           // Refresh customer product history when changes occur
           fetchCustomerProductHistory();
         }
@@ -121,15 +119,30 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
       setIsLoading(true);
       setError(null);
 
+      // First, get all services for this customer
+      const { data: services, error: servicesError } = await supabase
+        .from('services')
+        .select('id')
+        .eq('customer_id', customerId);
+
+      if (servicesError) throw servicesError;
+
+      if (!services || services.length === 0) {
+        setProductUsage([]);
+        return;
+      }
+
+      // Then get service products for those services
+      const serviceIds = services.map(service => service.id);
       const { data, error: dbError } = await supabase
-        .from('customer_product_usage')
+        .from('service_products')
         .select(`
           *,
-          services(service_name, service_category, service_price, date_time),
+          services(service_name, service_category, service_price, date_time, customer_id),
           inventory_items(name, category_id)
         `)
-        .eq('customer_id', customerId)
-        .order('used_at', { ascending: false });
+        .in('service_id', serviceIds)
+        .order('created_at', { ascending: false });
 
       if (dbError) throw dbError;
 
@@ -143,7 +156,7 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
   };
 
   const totalProductsUsed = productUsage.length;
-  const totalCost = productUsage.reduce((sum, usage) => sum + usage.total_cost, 0);
+  const totalCost = productUsage.reduce((sum, usage) => sum + usage.total_price, 0);
   const uniqueProducts = new Set(productUsage.map(usage => usage.inventory_item_id)).size;
   const totalServices = new Set(productUsage.map(usage => usage.service_id)).size;
 
@@ -175,12 +188,12 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
     const monthlyUsage: { [key: string]: { count: number; cost: number } } = {};
     
     productUsage.forEach(usage => {
-      const month = new Date(usage.used_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+      const month = new Date(usage.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
       if (!monthlyUsage[month]) {
         monthlyUsage[month] = { count: 0, cost: 0 };
       }
-      monthlyUsage[month].count += usage.quantity_used;
-      monthlyUsage[month].cost += usage.total_cost;
+      monthlyUsage[month].count += usage.quantity;
+      monthlyUsage[month].cost += usage.total_price;
     });
 
     return Object.entries(monthlyUsage)
@@ -195,8 +208,8 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
       if (!productStats[itemName]) {
         productStats[itemName] = { name: itemName, quantity: 0, cost: 0 };
       }
-      productStats[itemName].quantity += usage.quantity_used;
-      productStats[itemName].cost += usage.total_cost;
+      productStats[itemName].quantity += usage.quantity;
+      productStats[itemName].cost += usage.total_price;
     });
 
     return Object.values(productStats)
@@ -399,7 +412,7 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Calendar className="h-4 w-4 text-blue-500" />
-                          <span className="text-sm">{formatDate(usage.used_at)}</span>
+                          <span className="text-sm">{formatDate(usage.created_at)}</span>
                         </div>
                       </TableCell>
                       <TableCell>
@@ -409,17 +422,17 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
                         </div>
                       </TableCell>
                       <TableCell className="font-medium">{usage.inventory_items.name}</TableCell>
-                      <TableCell className="text-center font-semibold">{usage.quantity_used}</TableCell>
+                      <TableCell className="text-center font-semibold">{usage.quantity}</TableCell>
                       <TableCell className="text-center">
                         <div className="flex items-center justify-center gap-1">
                           <DollarSign className="h-3 w-3 text-emerald-500" />
-                          <span className="text-sm">{formatCurrency(usage.unit_price)}</span>
+                          <span className="text-sm">{formatCurrency(usage.price_per_unit)}</span>
                         </div>
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex items-center justify-center gap-1">
                           <DollarSign className="h-4 w-4 text-emerald-500" />
-                          <span className="font-semibold text-emerald-700">{formatCurrency(usage.total_cost)}</span>
+                          <span className="font-semibold text-emerald-700">{formatCurrency(usage.total_price)}</span>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -445,8 +458,8 @@ export function CustomerProductHistory({ customerId, customerName }: CustomerPro
                       productUsage.reduce((acc, usage) => {
                         const category = usage.inventory_items.category_id || 'Uncategorized';
                         if (!acc[category]) acc[category] = { count: 0, cost: 0 };
-                        acc[category].count += usage.quantity_used;
-                        acc[category].cost += usage.total_cost;
+                        acc[category].count += usage.quantity;
+                        acc[category].cost += usage.total_price;
                         return acc;
                       }, {} as { [key: string]: { count: number; cost: number } })
                     ).map(([category, stats]) => (
