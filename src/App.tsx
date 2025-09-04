@@ -21,6 +21,7 @@ import { EmailConfirmation } from "./components/auth/EmailConfirmation";
 import { Profile } from "@/hooks/useAuth";
 import { isAdmin } from "@/utils/permissions";
 import { AccessControl } from "@/components/ui/AccessControl";
+import { PageAccessControl } from "@/components/ui/PageAccessControl";
 import WorkerPayroll from "./pages/WorkerPayroll";
 import FinancialAnalytics from "./pages/FinancialAnalytics";
 import FloatingZoomButton from "./components/FloatingZoomButton";
@@ -76,44 +77,62 @@ function AppContent() {
       <AppLayout>
         <FloatingZoomButton />
         <Routes>
-          {/* Admin-only routes */}
+          {/* All routes with page-level access control */}
           <Route path="/" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="dashboard">
               <Dashboard />
-            </AdminRoute>
+            </PageAccessControl>
           } />
           <Route path="/workers" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="workers">
               <Workers />
-            </AdminRoute>
+            </PageAccessControl>
           } />
           <Route path="/admin" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="admin-management">
               <AdminManagement />
-            </AdminRoute>
+            </PageAccessControl>
           } />
           <Route path="/worker-payroll" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="worker-payroll">
               <WorkerPayroll />
-            </AdminRoute>
+            </PageAccessControl>
           } />
           <Route path="/financial-analytics" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="financial-analytics">
               <FinancialAnalytics />
-            </AdminRoute>
+            </PageAccessControl>
           } />
           <Route path="/settings" element={
-            <AdminRoute profile={profile}>
+            <PageAccessControl profile={profile} pageKey="settings">
               <Settings />
-            </AdminRoute>
+            </PageAccessControl>
           } />
-          
-          {/* User-accessible routes */}
-          <Route path="/services" element={<Services />} />
-          <Route path="/periodic-services" element={<PeriodicServices />} />
-          <Route path="/customers" element={<Customers />} />
-          <Route path="/inventory" element={<Inventory />} />
-          <Route path="/alerts" element={<Alerts />} />
+          <Route path="/services" element={
+            <PageAccessControl profile={profile} pageKey="services">
+              <Services />
+            </PageAccessControl>
+          } />
+          <Route path="/periodic-services" element={
+            <PageAccessControl profile={profile} pageKey="periodic-services">
+              <PeriodicServices />
+            </PageAccessControl>
+          } />
+          <Route path="/customers" element={
+            <PageAccessControl profile={profile} pageKey="customers">
+              <Customers />
+            </PageAccessControl>
+          } />
+          <Route path="/inventory" element={
+            <PageAccessControl profile={profile} pageKey="inventory">
+              <Inventory />
+            </PageAccessControl>
+          } />
+          <Route path="/alerts" element={
+            <PageAccessControl profile={profile} pageKey="alerts">
+              <Alerts />
+            </PageAccessControl>
+          } />
           
           {/* Redirect root to services for non-admin users */}
           <Route path="/dashboard" element={<Navigate to="/services" replace />} />

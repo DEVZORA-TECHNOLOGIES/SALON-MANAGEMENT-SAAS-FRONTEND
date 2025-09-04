@@ -353,25 +353,9 @@ export default function Services() {
         }
 
         // Update service expenses for existing service
+        // Since expenses are now deleted immediately when removed, we only need to save new/updated expenses
         if (serviceExpenses.length > 0) {
-          // First, delete existing service expenses
-          const { error: deleteExpensesError } = await (supabase as any)
-            .from("service_expenses")
-            .delete()
-            .eq("service_id", editingService.id);
-
-          if (deleteExpensesError) throw deleteExpensesError;
-
-          // Then insert new service expenses
           await saveServiceExpenses(editingService.id);
-        } else {
-          // If no expenses, delete all existing service expenses
-          const { error: deleteExpensesError } = await (supabase as any)
-            .from("service_expenses")
-            .delete()
-            .eq("service_id", editingService.id);
-
-          if (deleteExpensesError) throw deleteExpensesError;
         }
 
         toast({ title: "Success", description: "Service updated successfully" });
@@ -526,7 +510,38 @@ export default function Services() {
     setServiceExpenses([...serviceExpenses, newExpense as ServiceExpense]);
   };
 
-  const removeExpense = (index: number) => {
+  const removeExpense = async (index: number) => {
+    const expenseToRemove = serviceExpenses[index];
+    
+    // If this is an existing expense (has an ID), delete it from the database immediately
+    if (expenseToRemove.id && editingService) {
+      try {
+        const { error } = await (supabase as any)
+          .from("service_expenses")
+          .delete()
+          .eq("id", expenseToRemove.id);
+
+        if (error) throw error;
+
+        // Refresh the expense overview to reflect the deletion
+        await fetchAllServiceExpenses();
+        
+        toast({
+          title: "Success",
+          description: "Expense removed successfully",
+        });
+      } catch (error) {
+        console.error("Error deleting expense:", error);
+        toast({
+          title: "Error",
+          description: "Failed to remove expense",
+          variant: "destructive",
+        });
+        return; // Don't remove from local state if database deletion failed
+      }
+    }
+    
+    // Remove from local state
     setServiceExpenses(serviceExpenses.filter((_, i) => i !== index));
   };
 
@@ -543,21 +558,38 @@ export default function Services() {
     if (serviceExpenses.length === 0) return;
 
     try {
-      const expensesToSave = serviceExpenses.map(expense => ({
-        service_id: serviceId,
-        expense_name: expense.expense_name,
-        expense_description: expense.expense_description || null,
-        amount: expense.amount,
-        expense_date: expense.expense_date,
-        category: expense.category || null,
-        created_by: user?.id,
-      }));
+      for (const expense of serviceExpenses) {
+        if (expense.id) {
+          // Update existing expense
+          const { error: updateError } = await (supabase as any)
+            .from("service_expenses")
+            .update({
+              expense_name: expense.expense_name,
+              expense_description: expense.expense_description || null,
+              amount: expense.amount,
+              expense_date: expense.expense_date,
+              category: expense.category || null,
+            })
+            .eq("id", expense.id);
 
-      const { error } = await (supabase as any)
-        .from("service_expenses")
-        .insert(expensesToSave);
+          if (updateError) throw updateError;
+        } else {
+          // Insert new expense
+          const { error: insertError } = await (supabase as any)
+            .from("service_expenses")
+            .insert({
+              service_id: serviceId,
+              expense_name: expense.expense_name,
+              expense_description: expense.expense_description || null,
+              amount: expense.amount,
+              expense_date: expense.expense_date,
+              category: expense.category || null,
+              created_by: user?.id,
+            });
 
-      if (error) throw error;
+          if (insertError) throw insertError;
+        }
+      }
     } catch (error) {
       console.error("Error saving service expenses:", error);
       throw error;
@@ -579,7 +611,7 @@ export default function Services() {
     }
   };
 
-  const fetchAllServiceExpenses = async () => {
+  const fetchAllServiceExpenses = useCallback(async () => {
     try {
       const { data, error } = await (supabase as any)
         .from("service_expenses")
@@ -600,7 +632,7 @@ export default function Services() {
       console.error("Error fetching all service expenses:", error);
       setAllServiceExpenses([]);
     }
-  };
+  }, []);
 
   const openDialog = async (service?: Service) => {
     if (service) {
@@ -637,23 +669,40 @@ export default function Services() {
             .order("expense_date", { ascending: false })
         ]);
 
-        if (productsResponse.error) throw productsResponse.error;
-        if (expensesResponse.error) throw expensesResponse.error;
-        
-        // Transform the data to match our ServiceProduct interface
-        const transformedProducts = (productsResponse.data || []).map(sp => ({
-          inventory_item_id: (sp as any).inventory_item_id || (sp as any).product_id,
-          quantity: sp.quantity,
-          price_per_unit: sp.price_per_unit,
-          total_price: sp.total_price || 0,
-        }));
-        
-        setServiceProducts(transformedProducts);
-        setServiceExpenses((expensesResponse.data as ServiceExpense[]) || []);
+        if (productsResponse.error) {
+          console.error("Error fetching service products:", productsResponse.error);
+          setServiceProducts([]);
+        } else {
+          // Transform the data to match our ServiceProduct interface
+          const transformedProducts = (productsResponse.data || []).map(sp => ({
+            inventory_item_id: (sp as any).inventory_item_id || (sp as any).product_id,
+            quantity: sp.quantity,
+            price_per_unit: sp.price_per_unit,
+            total_price: sp.total_price || 0,
+          }));
+          setServiceProducts(transformedProducts);
+        }
+
+        if (expensesResponse.error) {
+          console.error("Error fetching service expenses:", expensesResponse.error);
+          // Don't clear expenses on error, keep existing ones
+          toast({
+            title: "Warning",
+            description: "Could not load expenses for this service",
+            variant: "destructive",
+          });
+        } else {
+          setServiceExpenses((expensesResponse.data as ServiceExpense[]) || []);
+        }
       } catch (error) {
         console.error("Error fetching service data:", error);
+        // Only clear products on error, keep expenses
         setServiceProducts([]);
-        setServiceExpenses([]);
+        toast({
+          title: "Error",
+          description: "Could not load service data",
+          variant: "destructive",
+        });
       }
     } else {
       setEditingService(null);
@@ -1137,7 +1186,7 @@ export default function Services() {
           </TabsTrigger>
           <TabsTrigger 
             value="expenses" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg transition-all duration-200"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
           >
             <BarChart3 className="mr-2 h-4 w-4" />
             Expenses Overview
@@ -1459,9 +1508,10 @@ export default function Services() {
             className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
             onClick={() => {
               setIsDialogOpen(false);
-          setServiceProducts([]);
-          setEditingService(null);
-          resetForm();
+              setServiceProducts([]);
+              setServiceExpenses([]);
+              setEditingService(null);
+              resetForm();
             }}
           />
           
@@ -1486,6 +1536,7 @@ export default function Services() {
                     onClick={() => {
                       setIsDialogOpen(false);
                       setServiceProducts([]);
+                      setServiceExpenses([]);
                       setEditingService(null);
                       resetForm();
                     }}
@@ -2041,6 +2092,7 @@ export default function Services() {
                     onClick={() => {
                 setIsDialogOpen(false);
                 setServiceProducts([]);
+                setServiceExpenses([]);
                 setEditingService(null);
                 resetForm();
                     }} 

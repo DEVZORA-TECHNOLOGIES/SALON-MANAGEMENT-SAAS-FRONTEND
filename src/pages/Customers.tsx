@@ -507,14 +507,14 @@ export default function Customers() {
           </TabsTrigger>
           <TabsTrigger 
             value="frequent" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-accent/30 font-bold text-dark-gray hover:bg-accent/10 hover:text-accent transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
           >
             <TrendingUp className="mr-2 h-4 w-4" />
             <span className="font-semibold">Frequent</span>
           </TabsTrigger>
           <TabsTrigger 
             value="vip" 
-            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-medium-gray/30 font-bold text-dark-gray hover:bg-medium-gray/10 hover:text-medium-gray transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
           >
             <Crown className="mr-2 h-4 w-4" />
             <span className="font-semibold">VIP</span>
@@ -548,7 +548,7 @@ export default function Customers() {
           <TabsTrigger 
             value="spending" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-accent/30 font-bold text-dark-gray hover:bg-accent/10 hover:text-accent transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50"
           >
             <BarChart3 className="mr-2 h-4 w-4" />
             <span className="font-semibold">Spending</span>

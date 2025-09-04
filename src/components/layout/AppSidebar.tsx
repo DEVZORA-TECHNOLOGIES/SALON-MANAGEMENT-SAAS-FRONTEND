@@ -31,29 +31,31 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { getUserRoleDisplay, isAdmin } from "@/utils/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePagePermissions } from "@/hooks/usePagePermissions";
 
-// All available menu items
+// All available menu items with page keys
 const allMenuItems = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard, adminOnly: true },
-  { title: "Services", url: "/services", icon: ClipboardList, adminOnly: false },
-  { title: "Periodic Services", url: "/periodic-services", icon: Repeat, adminOnly: false },
-  { title: "Customers", url: "/customers", icon: Users, adminOnly: false },
-  { title: "Workers", url: "/workers", icon: UserCheck, adminOnly: true },
-  { title: "Inventory", url: "/inventory", icon: Package, adminOnly: false },
-  { title: "Alerts", url: "/alerts", icon: AlertTriangle, adminOnly: false },
+  { title: "Dashboard", url: "/", icon: LayoutDashboard, pageKey: "dashboard", adminOnly: true },
+  { title: "Services", url: "/services", icon: ClipboardList, pageKey: "services", adminOnly: false },
+  { title: "Periodic Services", url: "/periodic-services", icon: Repeat, pageKey: "periodic-services", adminOnly: false },
+  { title: "Customers", url: "/customers", icon: Users, pageKey: "customers", adminOnly: false },
+  { title: "Workers", url: "/workers", icon: UserCheck, pageKey: "workers", adminOnly: true },
+  { title: "Inventory", url: "/inventory", icon: Package, pageKey: "inventory", adminOnly: false },
+  { title: "Alerts", url: "/alerts", icon: AlertTriangle, pageKey: "alerts", adminOnly: false },
 ];
 
 const adminItems = [
-  { title: "Admin Management", url: "/admin", icon: Shield },
-  { title: "Worker Payroll", url: "/worker-payroll", icon: DollarSign },
-  { title: "Financial Analytics", url: "/financial-analytics", icon: BarChart3 },
-  { title: "Settings", url: "/settings", icon: Settings },
+  { title: "Admin Management", url: "/admin", icon: Shield, pageKey: "admin-management" },
+  { title: "Worker Payroll", url: "/worker-payroll", icon: DollarSign, pageKey: "worker-payroll" },
+  { title: "Financial Analytics", url: "/financial-analytics", icon: BarChart3, pageKey: "financial-analytics" },
+  { title: "Settings", url: "/settings", icon: Settings, pageKey: "settings" },
 ];
 
 export function AppSidebar() {
   const { state } = useSidebar();
   const location = useLocation();
   const { profile, signOut, isSigningOut } = useAuth();
+  const { canAccess, isLoading } = usePagePermissions(profile);
   const currentPath = location.pathname;
 
   const handleSignOut = () => {
@@ -62,8 +64,23 @@ export function AppSidebar() {
     }
   };
 
-  // Filter menu items based on user role
-  const menuItems = allMenuItems.filter(item => !item.adminOnly || isAdmin(profile));
+  // Filter menu items based on user permissions
+  const menuItems = allMenuItems.filter(item => {
+    // If permissions are still loading, use basic role check as fallback
+    if (isLoading) {
+      return !item.adminOnly || isAdmin(profile);
+    }
+    // Use page permissions to determine visibility
+    return canAccess(item.pageKey);
+  });
+
+  // Filter admin items based on user permissions
+  const filteredAdminItems = adminItems.filter(item => {
+    if (isLoading) {
+      return isAdmin(profile);
+    }
+    return canAccess(item.pageKey);
+  });
 
   const isActive = (path: string) => {
     if (path === "/") return currentPath === "/";
@@ -105,30 +122,39 @@ export function AppSidebar() {
           <SidebarGroupLabel>Salon Management</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {menuItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <NavLink 
-                      to={item.url} 
-                      end={item.url === "/"}
-                      className={({ isActive }) => getNavCls({ isActive })}
-                    >
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
+              {isLoading ? (
+                <SidebarMenuItem>
+                  <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary" />
+                    <span>Loading...</span>
+                  </div>
                 </SidebarMenuItem>
-              ))}
+              ) : (
+                menuItems.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <NavLink 
+                        to={item.url} 
+                        end={item.url === "/"}
+                        className={({ isActive }) => getNavCls({ isActive })}
+                      >
+                        <item.icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {isAdmin(profile) && (
+        {!isLoading && filteredAdminItems.length > 0 && (
           <SidebarGroup>
             <SidebarGroupLabel>Admin</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {adminItems.map((item) => (
+                {filteredAdminItems.map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild>
                       <NavLink 

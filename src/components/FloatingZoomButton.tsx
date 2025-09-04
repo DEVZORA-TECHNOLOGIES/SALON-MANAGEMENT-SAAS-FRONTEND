@@ -282,7 +282,7 @@ export default function FloatingZoomButton({
         </CardContent>
       </Card>
 
-      <style jsx>{`
+      <style>{`
         .slider::-webkit-slider-thumb {
           appearance: none;
           height: 16px;

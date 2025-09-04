@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -1001,14 +1002,14 @@ export default function Inventory() {
           </TabsTrigger>
           <TabsTrigger 
             value="shop" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-accent/30 font-bold text-dark-gray hover:bg-accent/10 hover:text-accent transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
           >
             <ShoppingCart className="mr-2 h-5 w-5" />
             <span className="font-semibold">Shop</span>
           </TabsTrigger>
           <TabsTrigger 
             value="transactions" 
-            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-medium-gray/30 font-bold text-dark-gray hover:bg-medium-gray/10 hover:text-medium-gray transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
           >
             <BarChart3 className="mr-2 h-5 w-5" />
             <span className="font-semibold">Transactions</span>
@@ -1123,7 +1124,7 @@ export default function Inventory() {
                               size="sm"
                               onClick={() => addToCart(item)}
                               disabled={item.current_stock <= 0}
-                              className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                               title={item.current_stock <= 0 ? "Out of Stock" : "Add to Cart"}
                             >
                               <ShoppingCart className="h-4 w-4" />
@@ -1207,7 +1208,7 @@ export default function Inventory() {
                     </div>
                     <Button
                       onClick={() => setIsCheckoutOpen(true)}
-                      className="bg-accent hover:bg-accent/90 text-accent-foreground font-bold shadow-lg border-2 border-accent/30"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg border-2 border-primary/30"
                     >
                       <CreditCard className="mr-2 h-4 w-4" />
                       Checkout
@@ -1262,7 +1263,7 @@ export default function Inventory() {
                         onClick={() => addToCart(item)}
                         disabled={item.current_stock <= 0}
                         size="sm"
-                        className="w-full bg-accent hover:bg-accent/90 disabled:bg-light-gray disabled:cursor-not-allowed text-accent-foreground text-xs font-medium py-2 h-8"
+                        className="w-full bg-primary hover:bg-primary/90 disabled:bg-light-gray disabled:cursor-not-allowed text-primary-foreground text-xs font-medium py-2 h-8"
                       >
                         <ShoppingCart className="mr-1 h-3 w-3" />
                         {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
@@ -1883,130 +1884,163 @@ export default function Inventory() {
         />
       )}
 
-      {/* Checkout Modal */}
-      {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
-            onClick={() => setIsCheckoutOpen(false)}
-          />
-          
-          {/* Modal Content */}
-          <div className="relative bg-white rounded-lg shadow-2xl max-w-md w-full mx-4">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-green-50 to-green-100 p-6 border-b-2 border-green-200 rounded-t-lg">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="h-5 w-5 text-green-600" />
-                  <h2 className="text-xl font-bold text-green-800">Checkout</h2>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsCheckoutOpen(false)}
-                  className="h-8 w-8 p-0 hover:bg-green-100 text-green-600 hover:text-green-700"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+      {/* Checkout Sheet */}
+      <Sheet open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl overflow-y-auto">
+          <SheetHeader className="space-y-3 pb-6 border-b border-border">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 bg-primary/10 rounded-lg">
+                <CreditCard className="h-5 w-5 text-primary" />
               </div>
-              <p className="text-green-700 font-medium mt-1">
-                Complete your sale by providing customer information
-              </p>
+              <div>
+                <SheetTitle className="text-xl font-bold">
+                  Checkout
+                </SheetTitle>
+                <SheetDescription className="text-base">
+                  Complete your sale by providing customer information
+                </SheetDescription>
+              </div>
             </div>
-          
-          <div className="space-y-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="customerName">Customer Name *</Label>
-              <Input
-                id="customerName"
-                value={checkoutData.customerName}
-                onChange={(e) => setCheckoutData({ ...checkoutData, customerName: e.target.value })}
-                placeholder="Enter customer name"
-                required
-              />
-            </div>
-            
-            <div className="grid gap-2">
-              <Label htmlFor="customerPhone">Phone Number</Label>
-              <Input
-                id="customerPhone"
-                value={checkoutData.customerPhone}
-                onChange={(e) => setCheckoutData({ ...checkoutData, customerPhone: e.target.value })}
-                placeholder="Enter phone number"
-              />
-            </div>
-            
-            <div className="grid gap-2">
-              <Label htmlFor="paymentMethod">Payment Method</Label>
-              <Select 
-                value={checkoutData.paymentMethod} 
-                onValueChange={(value) => setCheckoutData({ ...checkoutData, paymentMethod: value })}
+          </SheetHeader>
+
+          <div className="space-y-6 py-6">
+            {/* Customer Information Card */}
+            <Card className="border-2 border-primary/10 shadow-sm">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Users className="h-5 w-5 text-primary" />
+                  Customer Information
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="customerName" className="text-sm font-medium">
+                    Customer Name *
+                  </Label>
+                  <Input
+                    id="customerName"
+                    value={checkoutData.customerName}
+                    onChange={(e) => setCheckoutData({ ...checkoutData, customerName: e.target.value })}
+                    placeholder="Enter customer name"
+                    required
+                    className="h-11"
+                  />
+                </div>
+                
+                <div className="grid gap-2">
+                  <Label htmlFor="customerPhone" className="text-sm font-medium">
+                    Phone Number
+                  </Label>
+                  <Input
+                    id="customerPhone"
+                    value={checkoutData.customerPhone}
+                    onChange={(e) => setCheckoutData({ ...checkoutData, customerPhone: e.target.value })}
+                    placeholder="Enter phone number"
+                    className="h-11"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Information Card */}
+            <Card className="border-2 border-accent/10 shadow-sm">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 text-accent" />
+                  Payment Information
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="paymentMethod" className="text-sm font-medium">
+                    Payment Method
+                  </Label>
+                  <Select 
+                    value={checkoutData.paymentMethod} 
+                    onValueChange={(value) => setCheckoutData({ ...checkoutData, paymentMethod: value })}
+                  >
+                    <SelectTrigger className="h-11">
+                      <SelectValue placeholder="Select payment method" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cash">💵 Cash</SelectItem>
+                      <SelectItem value="card">💳 Card</SelectItem>
+                      <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                      <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="grid gap-2">
+                  <Label htmlFor="referenceNumber" className="text-sm font-medium">
+                    Reference Number
+                  </Label>
+                  <Input
+                    id="referenceNumber"
+                    value={checkoutData.referenceNumber}
+                    onChange={(e) => setCheckoutData({ ...checkoutData, referenceNumber: e.target.value })}
+                    placeholder="Invoice/Receipt number (optional)"
+                    className="h-11"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Order Summary Card */}
+            <Card className="border-2 border-medium-gray/10 shadow-sm">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Receipt className="h-5 w-5 text-medium-gray" />
+                  Order Summary
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {cart.items.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">Qty: {item.quantity}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold text-sm">{formatCurrency(item.unit_price * item.quantity)}</p>
+                        <p className="text-xs text-muted-foreground">{formatCurrency(item.unit_price)} each</p>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  <div className="border-t pt-3">
+                    <div className="flex items-center justify-between p-3 bg-primary/10 rounded-lg">
+                      <span className="font-bold text-lg">Total:</span>
+                      <span className="font-bold text-xl text-primary">{formatCurrency(cart.total)}</span>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row gap-3 pt-4">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsCheckoutOpen(false)}
+                className="flex-1 border-2 border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-gray-400 h-11"
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select payment method" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="card">Card</SelectItem>
-                  <SelectItem value="mobile_money">Mobile Money</SelectItem>
-                  <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="grid gap-2">
-              <Label htmlFor="referenceNumber">Reference Number</Label>
-              <Input
-                id="referenceNumber"
-                value={checkoutData.referenceNumber}
-                onChange={(e) => setCheckoutData({ ...checkoutData, referenceNumber: e.target.value })}
-                placeholder="Invoice/Receipt number (optional)"
-              />
-            </div>
-            
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <h4 className="font-medium mb-2">Order Summary</h4>
-              <div className="space-y-2 text-sm">
-                {cart.items.map((item) => (
-                  <div key={item.id} className="flex justify-between">
-                    <span>{item.name} x {item.quantity}</span>
-                    <span>{formatCurrency(item.unit_price * item.quantity)}</span>
-                  </div>
-                ))}
-                <div className="border-t pt-2 font-medium">
-                  <div className="flex justify-between">
-                    <span>Total:</span>
-                    <span className="text-blue-600">{formatCurrency(cart.total)}</span>
-                  </div>
-                </div>
-              </div>
+                <X className="mr-2 h-4 w-4" />
+                Cancel
+              </Button>
+              <Button 
+                onClick={handleCheckout} 
+                className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold h-11 shadow-lg hover:shadow-xl transition-all duration-200"
+              >
+                <CreditCard className="mr-2 h-4 w-4" />
+                Complete Sale
+              </Button>
             </div>
           </div>
-          
-            {/* Modal Footer */}
-            <div className="bg-gradient-to-r from-green-50 to-green-100 p-6 border-t-2 border-green-200 rounded-b-lg">
-              <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={() => setIsCheckoutOpen(false)}
-                  className="border-2 border-green-200 text-green-700 hover:bg-green-100 hover:border-green-300 w-full sm:w-auto"
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  onClick={handleCheckout} 
-                  className="bg-green-600 hover:bg-green-700 text-white font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
-                >
-                  Complete Sale
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

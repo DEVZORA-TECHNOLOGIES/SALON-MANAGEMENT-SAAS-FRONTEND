@@ -32,6 +32,8 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { formatCurrency } from '@/lib/utils';
+import { PagePermissionsManager } from '@/components/admin/PagePermissionsManager';
+import { PermissionTestPanel } from '@/components/admin/PermissionTestPanel';
 
 interface UserProfile {
   id: string;
@@ -79,6 +81,23 @@ export default function AdminManagement() {
   const { user } = useAuth();
   const { toast } = useToast();
 
+  // Function to log admin activities
+  const logActivity = async (activityType: string, description: string, entityType?: string, entityId?: string, metadata?: any) => {
+    try {
+      await supabase.rpc('log_activity', {
+        p_user_id: user?.id,
+        p_activity_type: activityType,
+        p_description: description,
+        p_entity_type: entityType,
+        p_entity_id: entityId,
+        p_metadata: metadata
+      });
+    } catch (error) {
+      console.warn('Failed to log activity:', error);
+      // Don't throw error - activity logging is not critical
+    }
+  };
+
   const fetchUsers = useCallback(async () => {
     try {
       const { data, error } = await supabase
@@ -87,7 +106,15 @@ export default function AdminManagement() {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setUsers(data || []);
+      
+      // Ensure all users have is_active field (default to true if missing)
+      const usersWithDefaults = (data || []).map(user => ({
+        ...user,
+        is_active: user.is_active !== undefined ? user.is_active : true,
+        last_login: user.last_login || null
+      }));
+      
+      setUsers(usersWithDefaults);
     } catch (error) {
       console.error('Error fetching users:', error);
       toast({
@@ -141,32 +168,87 @@ export default function AdminManagement() {
 
   const fetchRecentActivity = useCallback(async () => {
     try {
-      // This would typically come from an activity log table
-      // For now, we'll create some mock data
-      const mockActivity: RecentActivity[] = [
-        {
-          id: '1',
-          type: 'user_login',
-          description: 'User logged in successfully',
-          timestamp: new Date().toISOString(),
-          user_email: user?.email
-        },
-        {
-          id: '2',
-          type: 'service_created',
-          description: 'New service appointment created',
-          timestamp: new Date(Date.now() - 3600000).toISOString()
-        },
-        {
-          id: '3',
-          type: 'user_created',
-          description: 'New user registered',
-          timestamp: new Date(Date.now() - 7200000).toISOString()
-        }
-      ];
-      setRecentActivity(mockActivity);
+      // Try to fetch real activity data from the activity_log table
+      const { data, error } = await supabase
+        .from('activity_log')
+        .select(`
+          id,
+          activity_type,
+          description,
+          entity_type,
+          entity_id,
+          metadata,
+          created_at,
+          user_id
+        `)
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      if (error) {
+        console.warn('Activity log table error, using fallback data:', error);
+        console.warn('Error details:', {
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+          code: error.code
+        });
+        // Fallback to mock data if activity_log table doesn't exist
+        const mockActivity: RecentActivity[] = [
+          {
+            id: '1',
+            type: 'user_login',
+            description: 'User logged in successfully',
+            timestamp: new Date().toISOString(),
+            user_email: user?.email
+          },
+          {
+            id: '2',
+            type: 'service_created',
+            description: 'New service appointment created',
+            timestamp: new Date(Date.now() - 3600000).toISOString()
+          },
+          {
+            id: '3',
+            type: 'user_created',
+            description: 'New user registered',
+            timestamp: new Date(Date.now() - 7200000).toISOString()
+          }
+        ];
+        setRecentActivity(mockActivity);
+        return;
+      }
+
+      // Get user emails for activities that have user_id
+      const userIds = [...new Set((data || []).map(activity => activity.user_id).filter(Boolean))];
+      let userEmails: Record<string, string> = {};
+      
+      if (userIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from('profiles')
+          .select('user_id, email')
+          .in('user_id', userIds);
+        
+        userEmails = (profiles || []).reduce((acc, profile) => {
+          acc[profile.user_id] = profile.email;
+          return acc;
+        }, {} as Record<string, string>);
+      }
+
+      // Transform real data to match our interface
+      const realActivity: RecentActivity[] = (data || []).map(activity => ({
+        id: activity.id,
+        type: activity.activity_type as 'user_login' | 'service_created' | 'user_created' | 'system_update',
+        description: activity.description,
+        timestamp: activity.created_at,
+        user_email: activity.user_id ? (userEmails[activity.user_id] || 'Unknown User') : 'System'
+      }));
+
+      setRecentActivity(realActivity);
+      console.log('✅ Successfully fetched real activity data:', realActivity.length, 'activities');
     } catch (error) {
       console.error('Error fetching recent activity:', error);
+      // Fallback to empty array on error
+      setRecentActivity([]);
     }
   }, [user]);
 
@@ -177,11 +259,29 @@ export default function AdminManagement() {
         .update({ is_active: !currentStatus })
         .eq('id', userId);
 
-      if (error) throw error;
+      if (error) {
+        console.error('Database error:', error);
+        throw error;
+      }
 
       setUsers(users.map(user => 
         user.id === userId ? { ...user, is_active: !currentStatus } : user
       ));
+
+      // Log the activity
+      const targetUser = users.find(u => u.id === userId);
+      await logActivity(
+        'admin_action',
+        `User ${!currentStatus ? 'activated' : 'deactivated'}: ${targetUser?.email}`,
+        'user',
+        userId,
+        { 
+          action: !currentStatus ? 'activate' : 'deactivate',
+          target_user: targetUser?.email,
+          previous_status: currentStatus,
+          new_status: !currentStatus
+        }
+      );
 
       toast({
         title: "Success",
@@ -189,11 +289,21 @@ export default function AdminManagement() {
       });
     } catch (error) {
       console.error('Error updating user status:', error);
-      toast({
-        title: "Error",
-        description: "Failed to update user status",
-        variant: "destructive",
-      });
+      
+      // Check if it's a column doesn't exist error
+      if (error instanceof Error && error.message.includes('column "is_active" does not exist')) {
+        toast({
+          title: "Database Schema Error",
+          description: "The is_active field is missing from the profiles table. Please run the database migration script.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: `Failed to update user status: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          variant: "destructive",
+        });
+      }
     }
   };
 
@@ -209,6 +319,21 @@ export default function AdminManagement() {
       setUsers(users.map(user => 
         user.id === userId ? { ...user, role: newRole } : user
       ));
+
+      // Log the activity
+      const targetUser = users.find(u => u.id === userId);
+      await logActivity(
+        'admin_action',
+        `User role changed to ${newRole}: ${targetUser?.email}`,
+        'user',
+        userId,
+        { 
+          action: 'role_change',
+          target_user: targetUser?.email,
+          previous_role: targetUser?.role,
+          new_role: newRole
+        }
+      );
 
       toast({
         title: "Success",
@@ -369,7 +494,7 @@ export default function AdminManagement() {
 
       {/* Main Content Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 bg-gradient-to-r from-primary/10 to-accent/10 border-2 border-primary/20">
+        <TabsList className="grid w-full grid-cols-5 bg-gradient-to-r from-primary/10 to-accent/10 border-2 border-primary/20">
           <TabsTrigger 
             value="overview" 
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
@@ -379,14 +504,28 @@ export default function AdminManagement() {
           </TabsTrigger>
           <TabsTrigger 
             value="users" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg transition-all duration-200"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
           >
             <Users className="mr-2 h-4 w-4" />
             Users
           </TabsTrigger>
           <TabsTrigger 
+            value="permissions" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <Shield className="mr-2 h-4 w-4" />
+            Permissions
+          </TabsTrigger>
+          <TabsTrigger 
+            value="test" 
+            className="data-[state=active]:bg-green-600 data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <Settings className="mr-2 h-4 w-4" />
+            Test
+          </TabsTrigger>
+          <TabsTrigger 
             value="activity" 
-            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-lg transition-all duration-200"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
           >
             <Clock className="mr-2 h-4 w-4" />
             Activity
@@ -588,6 +727,16 @@ export default function AdminManagement() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Page Permissions Tab */}
+        <TabsContent value="permissions" className="space-y-6">
+          <PagePermissionsManager />
+        </TabsContent>
+
+        {/* Permission Test Tab */}
+        <TabsContent value="test" className="space-y-6">
+          <PermissionTestPanel />
         </TabsContent>
 
         {/* Activity Tab */}

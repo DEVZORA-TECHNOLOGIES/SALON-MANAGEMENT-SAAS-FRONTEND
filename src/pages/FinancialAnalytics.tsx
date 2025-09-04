@@ -417,14 +417,14 @@ export default function FinancialAnalytics() {
           </TabsTrigger>
           <TabsTrigger 
             value="services" 
-            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg transition-all duration-200"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
           >
             <Scissors className="mr-2 h-4 w-4" />
             Services
           </TabsTrigger>
           <TabsTrigger 
             value="expenses" 
-            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-lg transition-all duration-200"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
           >
             <PieChartIcon className="mr-2 h-4 w-4" />
             Expenses
