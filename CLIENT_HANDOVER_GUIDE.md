@@ -61,7 +61,7 @@ setup-new-client.bat  # Windows
 
 ### **Feature Customization**
 - **Admin Email**: Change `devzoratech@gmail.com` to client's admin email
-- **Currency**: Update from Tanzanian Shillings (TZS) to client's currency
+- **Currency**: Updated to Ugandan Shillings (UGX)
 - **Business Rules**: Modify commission rates, stock levels, etc.
 
 ## 📁 **Key Files to Customize**

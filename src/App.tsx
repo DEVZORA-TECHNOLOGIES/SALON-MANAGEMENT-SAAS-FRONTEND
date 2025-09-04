@@ -23,6 +23,7 @@ import { isAdmin } from "@/utils/permissions";
 import { AccessControl } from "@/components/ui/AccessControl";
 import WorkerPayroll from "./pages/WorkerPayroll";
 import FinancialAnalytics from "./pages/FinancialAnalytics";
+import FloatingZoomButton from "./components/FloatingZoomButton";
 
 const queryClient = new QueryClient();
 
@@ -73,6 +74,7 @@ function AppContent() {
   return (
     <AccessControl profile={profile}>
       <AppLayout>
+        <FloatingZoomButton />
         <Routes>
           {/* Admin-only routes */}
           <Route path="/" element={

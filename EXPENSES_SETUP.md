@@ -17,7 +17,7 @@ In your Supabase dashboard:
   - `id` (UUID, Primary Key)
   - `name` (Text) - Expense description
   - `category` (Text) - Expense category
-  - `amount` (Decimal) - Expense amount in TZS
+  - `amount` (Decimal) - Expense amount in UGX
   - `date` (Date) - When the expense occurred
   - `created_by` (UUID) - User who created the expense
   - `created_at` (Timestamp) - When the record was created
@@ -34,7 +34,7 @@ Once the migration is complete:
 - Users can add unlimited expense fields
 - Expenses will be stored securely in Supabase
 - Recent expenses will be displayed
-- All currency will be shown in Tanzanian Shillings (TZS)
+- All currency will be shown in Ugandan Shillings (UGX)
 
 ## Troubleshooting
 
@@ -63,7 +63,7 @@ Once the migration is complete:
 ## Features
 - ✅ Dynamic expense field addition
 - ✅ Category selection
-- ✅ Amount input in TZS
+- ✅ Amount input in UGX
 - ✅ Form validation
 - ✅ Real-time database storage
 - ✅ Recent expenses display

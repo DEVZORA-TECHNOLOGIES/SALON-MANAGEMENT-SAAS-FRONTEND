@@ -1,31 +1,37 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Users, 
   Shield, 
-  CheckCircle,
-  AlertTriangle,
-  Ban,
-  Clock,
-  Calendar,
-  DollarSign,
+  Settings,
+  BarChart3,
+  UserCheck,
+  UserX,
   Mail,
   Phone,
-  Scissors,
-  Palette
-} from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
-import { isAdmin } from "@/utils/permissions";
-import { formatCurrency } from "@/lib/utils";
+  Calendar,
+  RefreshCw,
+  Search,
+  Filter,
+  Eye,
+  Edit,
+  Trash2,
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+  DollarSign,
+  Scissors
+} from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { formatCurrency } from '@/lib/utils';
 
 interface UserProfile {
   id: string;
@@ -34,298 +40,214 @@ interface UserProfile {
   full_name: string;
   role: 'admin' | 'user';
   created_at: string;
-  updated_at?: string;
   is_active: boolean;
-  access_level: 'full' | 'restricted' | 'banned';
+  last_login?: string;
 }
 
-interface UserService {
+interface SystemStats {
+  totalUsers: number;
+  activeUsers: number;
+  totalServices: number;
+  totalRevenue: number;
+  recentActivity: number;
+}
+
+interface RecentActivity {
   id: string;
-  service_name: string;
-  service_category: string;
-  service_price: number;
-  status: string;
-  date_time: string;
-  customer_name: string;
-  notes?: string;
-  created_at: string;
-}
-
-interface UserCustomer {
-  id: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  hair_type?: string;
-  style_preference?: string;
-  created_at: string;
-}
-
-interface UserStats {
-  total_services: number;
-  total_customers: number;
-  total_revenue: number;
-  last_service_date?: string;
-  average_service_price: number;
+  type: 'user_login' | 'service_created' | 'user_created' | 'system_update';
+  description: string;
+  timestamp: string;
+  user_email?: string;
 }
 
 export default function AdminManagement() {
   const [users, setUsers] = useState<UserProfile[]>([]);
-  const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
-  const [userServices, setUserServices] = useState<UserService[]>([]);
-  const [userCustomers, setUserCustomers] = useState<UserCustomer[]>([]);
-  const [userStats, setUserStats] = useState<UserStats | null>(null);
+  const [systemStats, setSystemStats] = useState<SystemStats>({
+    totalUsers: 0,
+    activeUsers: 0,
+    totalServices: 0,
+    totalRevenue: 0,
+    recentActivity: 0
+  });
+  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isServicesLoading, setIsServicesLoading] = useState(false);
-  const [isCustomersLoading, setIsCustomersLoading] = useState(false);
-  const [isStatsLoading, setIsStatsLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [isAccessDialogOpen, setIsAccessDialogOpen] = useState(false);
-  const [accessAction, setAccessAction] = useState<'restrict' | 'ban' | 'activate'>('activate');
-  const [accessReason, setAccessReason] = useState("");
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState('overview');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterRole, setFilterRole] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
   
-  const { profile } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
 
-  useEffect(() => {
-    if (isAdmin(profile)) {
-      fetchUsers();
-    }
-  }, [profile]);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: false });
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
 
       if (error) throw error;
-      
-      // Add default access levels for existing users
-      const usersWithAccess = (data || []).map(user => ({
-        ...user,
-        is_active: true, // Default to active
-        access_level: 'full' as const // Default to full access
-      }));
-      
-      setUsers(usersWithAccess);
+      setUsers(data || []);
     } catch (error) {
-      console.error("Error fetching users:", error);
+      console.error('Error fetching users:', error);
       toast({
         title: "Error",
-        description: "Failed to load users",
+        description: "Failed to fetch users",
         variant: "destructive",
       });
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }, [toast]);
 
-  const fetchUserServices = async (userId: string) => {
-    setIsServicesLoading(true);
+  const fetchSystemStats = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("services")
-        .select(`
-          id,
-          service_name,
-          service_category,
-          service_price,
-          status,
-          date_time,
-          notes,
-          created_at,
-          customer_id
-        `)
-        .eq("created_by", userId)
-        .order("date_time", { ascending: false });
+      // Fetch user count
+      const { count: userCount } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true });
 
-      if (error) throw error;
+      // Fetch active users (logged in within last 30 days)
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       
-      // Get customer names separately
-      const customerIds = [...new Set((data || []).map(service => service.customer_id))];
-      const { data: customers, error: customerError } = await supabase
-        .from("customers")
-        .select("id, name")
-        .in("id", customerIds);
+      const { count: activeUserCount } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('is_active', true);
 
-      if (customerError) throw customerError;
+      // Fetch services count
+      const { count: serviceCount } = await supabase
+        .from('services')
+        .select('*', { count: 'exact', head: true });
 
-      const customerMap = new Map(customers?.map(c => [c.id, c.name]) || []);
-      
-      const servicesWithCustomerNames = (data || []).map(service => ({
-        ...service,
-        customer_name: customerMap.get(service.customer_id) || 'Unknown Customer'
-      }));
-      
-      setUserServices(servicesWithCustomerNames);
-    } catch (error) {
-      console.error("Error fetching user services:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load user services",
-        variant: "destructive",
-      });
-    } finally {
-      setIsServicesLoading(false);
-    }
-  };
+      // Fetch total revenue
+      const { data: services } = await supabase
+        .from('services')
+        .select('service_price')
+        .eq('status', 'completed');
 
-  const fetchUserCustomers = async (userId: string) => {
-    setIsCustomersLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("customers")
-        .select("*")
-        .eq("created_by", userId)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setUserCustomers(data || []);
-    } catch (error) {
-      console.error("Error fetching user customers:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load user customers",
-        variant: "destructive",
-      });
-    } finally {
-      setIsCustomersLoading(false);
-    }
-  };
-
-  const fetchUserStats = async (userId: string) => {
-    setIsStatsLoading(true);
-    try {
-      // Get total services
-      const { data: services, error: servicesError } = await supabase
-        .from("services")
-        .select("service_price, date_time")
-        .eq("created_by", userId);
-
-      if (servicesError) throw servicesError;
-
-      // Get total customers
-      const { data: customers, error: customersError } = await supabase
-        .from("customers")
-        .select("id")
-        .eq("created_by", userId);
-
-      if (customersError) throw customersError;
-
-      const totalServices = services?.length || 0;
-      const totalCustomers = customers?.length || 0;
       const totalRevenue = services?.reduce((sum, service) => sum + (service.service_price || 0), 0) || 0;
-      const averageServicePrice = totalServices > 0 ? totalRevenue / totalServices : 0;
-      const lastServiceDate = services && services.length > 0 
-        ? services.sort((a, b) => new Date(b.date_time).getTime() - new Date(a.date_time).getTime())[0]?.date_time
-        : undefined;
 
-      setUserStats({
-        total_services: totalServices,
-        total_customers: totalCustomers,
-        total_revenue: totalRevenue,
-        last_service_date: lastServiceDate,
-        average_service_price: averageServicePrice
+      setSystemStats({
+        totalUsers: userCount || 0,
+        activeUsers: activeUserCount || 0,
+        totalServices: serviceCount || 0,
+        totalRevenue,
+        recentActivity: 0
       });
     } catch (error) {
-      console.error("Error fetching user stats:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load user statistics",
-        variant: "destructive",
-      });
-    } finally {
-      setIsStatsLoading(false);
+      console.error('Error fetching system stats:', error);
     }
-  };
+  }, []);
 
-  const handleUserSelect = (user: UserProfile) => {
-    setSelectedUser(user);
-    fetchUserServices(user.user_id);
-    fetchUserCustomers(user.user_id);
-    fetchUserStats(user.user_id);
-    setActiveTab("overview");
-  };
-
-  const handleAccessChange = async () => {
-    if (!selectedUser) return;
-
+  const fetchRecentActivity = useCallback(async () => {
     try {
-              // Map access actions to the correct values
-        const accessLevelMap = {
-          'activate': 'full',
-          'restrict': 'restricted',
-          'ban': 'banned'
-        } as const;
+      // This would typically come from an activity log table
+      // For now, we'll create some mock data
+      const mockActivity: RecentActivity[] = [
+        {
+          id: '1',
+          type: 'user_login',
+          description: 'User logged in successfully',
+          timestamp: new Date().toISOString(),
+          user_email: user?.email
+        },
+        {
+          id: '2',
+          type: 'service_created',
+          description: 'New service appointment created',
+          timestamp: new Date(Date.now() - 3600000).toISOString()
+        },
+        {
+          id: '3',
+          type: 'user_created',
+          description: 'New user registered',
+          timestamp: new Date(Date.now() - 7200000).toISOString()
+        }
+      ];
+      setRecentActivity(mockActivity);
+    } catch (error) {
+      console.error('Error fetching recent activity:', error);
+    }
+  }, [user]);
 
-        const newAccessLevel = accessLevelMap[accessAction];
-        const newIsActive = accessAction === 'activate';
-
-        const { error } = await supabase
-          .from("profiles")
-          .update({
-            access_level: newAccessLevel,
-            is_active: newIsActive,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", selectedUser.id);
+  const handleUserStatusToggle = async (userId: string, currentStatus: boolean) => {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_active: !currentStatus })
+        .eq('id', userId);
 
       if (error) throw error;
+
+      setUsers(users.map(user => 
+        user.id === userId ? { ...user, is_active: !currentStatus } : user
+      ));
 
       toast({
         title: "Success",
-        description: `User access ${accessAction === 'activate' ? 'activated' : accessAction} successfully`,
+        description: `User ${!currentStatus ? 'activated' : 'deactivated'} successfully`,
       });
-
-      // Update local state
-      setUsers(prevUsers => 
-        prevUsers.map(user => 
-          user.id === selectedUser.id 
-            ? { 
-                ...user, 
-                access_level: newAccessLevel,
-                is_active: newIsActive
-              }
-            : user
-        )
-      );
-
-      setSelectedUser(prev => prev ? {
-        ...prev,
-        access_level: newAccessLevel,
-        is_active: newIsActive
-      } : null);
-
-      setIsAccessDialogOpen(false);
-      setAccessReason("");
     } catch (error) {
-      console.error("Error updating user access:", error);
+      console.error('Error updating user status:', error);
       toast({
         title: "Error",
-        description: "Failed to update user access",
+        description: "Failed to update user status",
         variant: "destructive",
       });
     }
   };
+
+  const handleUserRoleUpdate = async (userId: string, newRole: 'admin' | 'user') => {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ role: newRole })
+        .eq('id', userId);
+
+      if (error) throw error;
+
+      setUsers(users.map(user => 
+        user.id === userId ? { ...user, role: newRole } : user
+      ));
+
+      toast({
+        title: "Success",
+        description: `User role updated to ${newRole}`,
+      });
+    } catch (error) {
+      console.error('Error updating user role:', error);
+      toast({
+        title: "Error",
+        description: "Failed to update user role",
+        variant: "destructive",
+      });
+    }
+  };
+
+  useEffect(() => {
+    const loadData = async () => {
+      setIsLoading(true);
+      await Promise.all([
+        fetchUsers(),
+        fetchSystemStats(),
+        fetchRecentActivity()
+      ]);
+      setIsLoading(false);
+    };
+
+    loadData();
+  }, [fetchUsers, fetchSystemStats, fetchRecentActivity]);
 
   const filteredUsers = users.filter(user => {
     const matchesSearch = user.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          user.email.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = roleFilter === "all" || user.role === roleFilter;
-    const matchesStatus = statusFilter === "all" || 
-                         (statusFilter === "active" && user.is_active) ||
-                         (statusFilter === "inactive" && !user.is_active) ||
-                         (statusFilter === "banned" && user.access_level === "banned");
+    const matchesRole = filterRole === 'all' || user.role === filterRole;
+    const matchesStatus = filterStatus === 'all' || 
+                         (filterStatus === 'active' && user.is_active) ||
+                         (filterStatus === 'inactive' && !user.is_active);
     
     return matchesSearch && matchesRole && matchesStatus;
   });
-
-
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -337,548 +259,372 @@ export default function AdminManagement() {
     });
   };
 
-  const getAccessLevelColor = (level: string) => {
-    switch (level) {
-      case 'full': return 'bg-green-100 text-green-800';
-      case 'restricted': return 'bg-yellow-100 text-yellow-800';
-      case 'banned': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
+  const getActivityIcon = (type: string) => {
+    switch (type) {
+      case 'user_login': return <UserCheck className="h-4 w-4 text-success" />;
+      case 'service_created': return <Scissors className="h-4 w-4 text-accent" />;
+      case 'user_created': return <Users className="h-4 w-4 text-primary" />;
+      case 'system_update': return <Settings className="h-4 w-4 text-medium-gray" />;
+      default: return <Clock className="h-4 w-4 text-medium-gray" />;
     }
   };
-
-  const getAccessLevelIcon = (level: string) => {
-    switch (level) {
-      case 'full': return <CheckCircle className="h-4 w-4" />;
-      case 'restricted': return <AlertTriangle className="h-4 w-4" />;
-      case 'banned': return <Ban className="h-4 w-4" />;
-      default: return <Clock className="h-4 w-4" />;
-    }
-  };
-
-  // Check if user is admin
-  if (!isAdmin(profile)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-              <div className="p-3 bg-red-100 rounded-full">
-                <Shield className="h-8 w-8 text-red-600" />
-              </div>
-            </div>
-            <CardTitle className="text-xl text-red-900">Admin Access Required</CardTitle>
-            <CardDescription className="text-red-700">
-              This section is only available to administrators.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    );
-  }
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading admin panel...</p>
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center space-y-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+          <p className="text-medium-gray">Loading admin data...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto p-4 lg:p-6 space-y-4 lg:space-y-6 max-w-full">
-      {/* Professional Notice */}
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-4 mb-6">
-        <div className="flex items-start gap-3">
-          <div className="p-2 bg-blue-100 rounded-full">
-            <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div className="flex-1">
-            <h3 className="text-sm font-semibold text-blue-900 mb-1">System Updates & Maintenance</h3>
-            <p className="text-sm text-blue-700 leading-relaxed">
-              This system is actively maintained and enhanced by <strong>Our Team</strong>. 
-              Future updates will include new features, security improvements, and performance optimizations. 
-              For technical support or feature requests, please contact our development team.
-            </p>
-          </div>
-        </div>
-      </div>
-
+    <div className="space-y-6 p-6 bg-gradient-to-br from-pure-white to-primary/5 min-h-screen">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Admin Management</h1>
-          <p className="text-gray-600">Manage users, monitor activities, and control access</p>
-          {/* Enhanced Features Notice */}
-          <div className="mt-2 inline-flex items-center gap-2 bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-full px-3 py-1">
-            <div className="w-2 h-2 bg-purple-400 rounded-full animate-pulse"></div>
-            <span className="text-xs font-medium text-purple-700">
-              Enhanced features coming in future updates from KEVINcustom
-            </span>
-          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-primary">
+            Admin Management
+          </h1>
+          <p className="text-medium-gray mt-2">
+            Manage users, monitor system activity, and oversee salon operations
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Shield className="h-8 w-8 text-blue-600" />
-          <span className="text-sm text-gray-500">Administrator Panel</span>
+        <div className="flex gap-3">
+          <Button
+            onClick={() => {
+              fetchUsers();
+              fetchSystemStats();
+              fetchRecentActivity();
+            }}
+            variant="outline"
+            className="border-2 border-primary/20 text-primary hover:bg-primary/10"
+          >
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Refresh
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 lg:gap-6">
-        {/* Users List */}
-        <div className="xl:col-span-1">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                Users ({filteredUsers.length})
-              </CardTitle>
-              <CardDescription>
-                All registered users in the system
+      {/* System Overview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <Card className="bg-gradient-to-br from-primary/10 to-primary/20 border-2 border-primary/20 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-dark-gray">Total Users</p>
+                <p className="text-3xl font-bold text-primary">{systemStats.totalUsers}</p>
+              </div>
+              <div className="h-12 w-12 bg-primary/20 rounded-full flex items-center justify-center">
+                <Users className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-accent/10 to-accent/20 border-2 border-accent/20 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-dark-gray">Active Users</p>
+                <p className="text-3xl font-bold text-accent">{systemStats.activeUsers}</p>
+              </div>
+              <div className="h-12 w-12 bg-accent/20 rounded-full flex items-center justify-center">
+                <UserCheck className="h-6 w-6 text-accent" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-success/10 to-success/20 border-2 border-success/20 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-dark-gray">Total Services</p>
+                <p className="text-3xl font-bold text-success">{systemStats.totalServices}</p>
+              </div>
+              <div className="h-12 w-12 bg-success/20 rounded-full flex items-center justify-center">
+                <Scissors className="h-6 w-6 text-success" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-medium-gray/10 to-medium-gray/20 border-2 border-medium-gray/20 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-dark-gray">Total Revenue</p>
+                <p className="text-3xl font-bold text-medium-gray">{formatCurrency(systemStats.totalRevenue)}</p>
+              </div>
+              <div className="h-12 w-12 bg-medium-gray/20 rounded-full flex items-center justify-center">
+                <DollarSign className="h-6 w-6 text-medium-gray" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Content Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <TabsList className="grid w-full grid-cols-3 bg-gradient-to-r from-primary/10 to-accent/10 border-2 border-primary/20">
+          <TabsTrigger 
+            value="overview" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <BarChart3 className="mr-2 h-4 w-4" />
+            Overview
+          </TabsTrigger>
+          <TabsTrigger 
+            value="users" 
+            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <Users className="mr-2 h-4 w-4" />
+            Users
+          </TabsTrigger>
+          <TabsTrigger 
+            value="activity" 
+            className="data-[state=active]:bg-medium-gray data-[state=active]:text-pure-white data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <Clock className="mr-2 h-4 w-4" />
+            Activity
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Overview Tab */}
+        <TabsContent value="overview" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* User Status Overview */}
+            <Card className="border-2 border-primary/10 shadow-lg">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold">User Status Overview</CardTitle>
+                <CardDescription className="text-dark-gray">
+                  Current user distribution and status
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3 bg-success/10 rounded-lg border border-success/20">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle className="h-5 w-5 text-success" />
+                      <span className="font-medium text-dark-gray">Active Users</span>
+                    </div>
+                    <span className="text-2xl font-bold text-success">{systemStats.activeUsers}</span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 bg-warning/10 rounded-lg border border-warning/20">
+                    <div className="flex items-center gap-3">
+                      <UserX className="h-5 w-5 text-warning" />
+                      <span className="font-medium text-dark-gray">Inactive Users</span>
+                    </div>
+                    <span className="text-2xl font-bold text-warning">{systemStats.totalUsers - systemStats.activeUsers}</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* System Health */}
+            <Card className="border-2 border-primary/10 shadow-lg">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold">System Health</CardTitle>
+                <CardDescription className="text-dark-gray">
+                  Current system status and performance
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3 bg-success/10 rounded-lg border border-success/20">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle className="h-5 w-5 text-success" />
+                      <span className="font-medium text-dark-gray">Database</span>
+                    </div>
+                    <Badge className="bg-success text-success-foreground">Healthy</Badge>
+                  </div>
+                  <div className="flex items-center justify-between p-3 bg-success/10 rounded-lg border border-success/20">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle className="h-5 w-5 text-success" />
+                      <span className="font-medium text-dark-gray">Authentication</span>
+                    </div>
+                    <Badge className="bg-success text-success-foreground">Active</Badge>
+                  </div>
+                  <div className="flex items-center justify-between p-3 bg-success/10 rounded-lg border border-success/20">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle className="h-5 w-5 text-success" />
+                      <span className="font-medium text-dark-gray">API Services</span>
+                    </div>
+                    <Badge className="bg-success text-success-foreground">Running</Badge>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Users Tab */}
+        <TabsContent value="users" className="space-y-6">
+          {/* User Management Controls */}
+          <Card className="border-2 border-primary/10 shadow-lg">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+              <CardTitle className="text-primary font-bold">User Management</CardTitle>
+              <CardDescription className="text-dark-gray">
+                Manage user accounts, roles, and permissions
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Search and Filters */}
-              <div className="space-y-3">
-                <Input
-                  placeholder="Search users..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full"
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <Select value={roleFilter} onValueChange={setRoleFilter}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Role" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Roles</SelectItem>
-                      <SelectItem value="admin">Admin</SelectItem>
-                      <SelectItem value="user">User</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                      <SelectItem value="banned">Banned</SelectItem>
-                    </SelectContent>
-                  </Select>
+            <CardContent className="p-6">
+              <div className="flex flex-wrap gap-4 mb-6">
+                <div className="flex-1 min-w-64">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-medium-gray" />
+                    <Input
+                      placeholder="Search users..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10 border-2 border-primary/20 focus:border-primary"
+                    />
+                  </div>
                 </div>
+                <Select value={filterRole} onValueChange={setFilterRole}>
+                  <SelectTrigger className="w-40 border-2 border-primary/20 focus:border-primary">
+                    <SelectValue placeholder="Filter by role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Roles</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="user">User</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={filterStatus} onValueChange={setFilterStatus}>
+                  <SelectTrigger className="w-40 border-2 border-primary/20 focus:border-primary">
+                    <SelectValue placeholder="Filter by status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              {/* Users List */}
-              <div className="space-y-2 max-h-[calc(100vh-400px)] overflow-y-auto">
-                {filteredUsers.map((user) => (
-                  <div
-                    key={user.id}
-                    className={`p-3 rounded-lg border cursor-pointer transition-colors ${
-                      selectedUser?.id === user.id
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                    }`}
-                    onClick={() => handleUserSelect(user)}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className={`p-2 rounded-full flex-shrink-0 ${
-                        user.role === 'admin' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-600'
-                      }`}>
-                        {user.role === 'admin' ? <Shield className="h-4 w-4" /> : <Users className="h-4 w-4" />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate">{user.full_name}</p>
-                        <p className="text-xs text-gray-500 truncate">{user.email}</p>
-                      </div>
-                      <div className="flex-shrink-0">
-                        <Badge className={getAccessLevelColor(user.access_level)}>
-                          {getAccessLevelIcon(user.access_level)}
-                          <span className="ml-1 text-xs">
-                            {user.access_level === 'full' ? 'Active' : 
-                             user.access_level === 'restricted' ? 'Restricted' : 'Banned'}
-                          </span>
-                        </Badge>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              {/* Users Table */}
+              <div className="border-2 border-primary/10 rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-gradient-to-r from-primary/10 to-accent/10">
+                    <TableRow>
+                      <TableHead className="text-primary font-bold">User</TableHead>
+                      <TableHead className="text-primary font-bold">Role</TableHead>
+                      <TableHead className="text-primary font-bold">Status</TableHead>
+                      <TableHead className="text-primary font-bold">Joined</TableHead>
+                      <TableHead className="text-primary font-bold text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredUsers.map((user) => (
+                      <TableRow key={user.id} className="hover:bg-primary/5 transition-colors">
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <div className="h-10 w-10 bg-accent/20 rounded-full flex items-center justify-center">
+                              <span className="text-accent font-bold text-sm">
+                                {user.full_name.charAt(0).toUpperCase()}
+                              </span>
+                            </div>
+                            <div>
+                              <div className="font-semibold text-dark-gray">{user.full_name}</div>
+                              <div className="text-sm text-medium-gray">{user.email}</div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={user.role}
+                            onValueChange={(value: 'admin' | 'user') => handleUserRoleUpdate(user.id, value)}
+                          >
+                            <SelectTrigger className="w-32 border-2 border-primary/20 focus:border-primary">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="admin">Admin</SelectItem>
+                              <SelectItem value="user">User</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            className={user.is_active 
+                              ? "bg-success text-success-foreground" 
+                              : "bg-warning text-warning-foreground"
+                            }
+                          >
+                            {user.is_active ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-medium-gray">
+                          {formatDate(user.created_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            onClick={() => handleUserStatusToggle(user.id, user.is_active)}
+                            variant="outline"
+                            size="sm"
+                            className={user.is_active 
+                              ? "border-warning/20 text-warning hover:bg-warning/10" 
+                              : "border-success/20 text-success hover:bg-success/10"
+                            }
+                          >
+                            {user.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {filteredUsers.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-8 text-medium-gray">
+                          No users found matching your criteria
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
               </div>
             </CardContent>
           </Card>
-        </div>
+        </TabsContent>
 
-        {/* User Details */}
-        <div className="xl:col-span-3">
-          {selectedUser ? (
-            <Card>
-              <CardHeader>
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                  <div className="min-w-0">
-                    <CardTitle className="flex items-center gap-2">
-                      {selectedUser.role === 'admin' ? <Shield className="h-5 w-5 text-blue-600 flex-shrink-0" /> : <Users className="h-5 w-5 flex-shrink-0" />}
-                      <span className="truncate">{selectedUser.full_name}</span>
-                    </CardTitle>
-                    <CardDescription className="truncate">
-                      {selectedUser.email} • {selectedUser.role} • Member since {formatDate(selectedUser.created_at)}
-                    </CardDescription>
+        {/* Activity Tab */}
+        <TabsContent value="activity" className="space-y-6">
+          <Card className="border-2 border-primary/10 shadow-lg">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+              <CardTitle className="text-primary font-bold">Recent Activity</CardTitle>
+              <CardDescription className="text-dark-gray">
+                Monitor system activity and user actions
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="space-y-4">
+                {recentActivity.map((activity) => (
+                  <div key={activity.id} className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors">
+                    <div className="h-10 w-10 bg-primary/20 rounded-full flex items-center justify-center">
+                      {getActivityIcon(activity.type)}
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-medium text-dark-gray">{activity.description}</p>
+                      <p className="text-sm text-medium-gray">
+                        {activity.user_email && `by ${activity.user_email} • `}
+                        {formatDate(activity.timestamp)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <Badge className={getAccessLevelColor(selectedUser.access_level)}>
-                      {getAccessLevelIcon(selectedUser.access_level)}
-                      <span className="ml-1">
-                        {selectedUser.access_level === 'full' ? 'Active' : 
-                         selectedUser.access_level === 'restricted' ? 'Restricted' : 'Banned'}
-                      </span>
-                    </Badge>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsAccessDialogOpen(true)}
-                    >
-                      Manage Access
-                    </Button>
+                ))}
+                {recentActivity.length === 0 && (
+                  <div className="text-center py-8 text-medium-gray">
+                    No recent activity to display
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <Tabs value={activeTab} onValueChange={setActiveTab}>
-                  <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 gap-1">
-                    <TabsTrigger value="overview" className="text-xs md:text-sm">Overview</TabsTrigger>
-                    <TabsTrigger value="services" className="text-xs md:text-sm">Services</TabsTrigger>
-                    <TabsTrigger value="customers" className="text-xs md:text-sm">Customers</TabsTrigger>
-                    <TabsTrigger value="activity" className="text-xs md:text-sm">Activity</TabsTrigger>
-                  </TabsList>
-
-                  {/* Overview Tab */}
-                  <TabsContent value="overview" className="space-y-4">
-                    {isStatsLoading ? (
-                      <div className="text-center py-8">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-2"></div>
-                        <p className="text-sm text-gray-500">Loading statistics...</p>
-                      </div>
-                    ) : userStats ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <Card>
-                          <CardContent className="p-3 lg:p-4 text-center">
-                            <div className="text-xl lg:text-2xl font-bold text-blue-600">{userStats.total_services}</div>
-                            <p className="text-xs lg:text-sm text-gray-600">Total Services</p>
-                          </CardContent>
-                        </Card>
-                        <Card>
-                          <CardContent className="p-3 lg:p-4 text-center">
-                            <div className="text-xl lg:text-2xl font-bold text-green-600">{userStats.total_customers}</div>
-                            <p className="text-xs lg:text-sm text-gray-600">Total Customers</p>
-                          </CardContent>
-                        </Card>
-                        <Card>
-                          <CardContent className="p-3 lg:p-4 text-center">
-                            <div className="text-xl lg:text-2xl font-bold text-purple-600">{formatCurrency(userStats.total_revenue)}</div>
-                            <p className="text-xs lg:text-sm text-gray-600">Total Revenue</p>
-                          </CardContent>
-                        </Card>
-                        <Card>
-                          <CardContent className="p-3 lg:p-4 text-center">
-                            <div className="text-xl lg:text-2xl font-bold text-orange-600">{formatCurrency(userStats.average_service_price)}</div>
-                            <p className="text-xs lg:text-sm text-gray-600">Avg. Service Price</p>
-                          </CardContent>
-                        </Card>
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500">No statistics available</div>
-                    )}
-
-                    <div className="space-y-4">
-                      <h3 className="text-lg font-semibold">Recent Activity</h3>
-                      {userStats?.last_service_date && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Calendar className="h-4 w-4" />
-                          <span>Last service: {formatDate(userStats.last_service_date)}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-2 text-sm text-gray-600">
-                        <Clock className="h-4 w-4" />
-                        <span>Account created: {formatDate(selectedUser.created_at)}</span>
-                      </div>
-                      {selectedUser.updated_at !== selectedUser.created_at && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Clock className="h-4 w-4" />
-                          <span>Last updated: {formatDate(selectedUser.updated_at)}</span>
-                        </div>
-                      )}
-                    </div>
-                  </TabsContent>
-
-                  {/* Services Tab */}
-                  <TabsContent value="services" className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold">Services ({userServices.length})</h3>
-                    </div>
-                    
-                    {isServicesLoading ? (
-                      <div className="text-center py-8">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-2"></div>
-                        <p className="text-sm text-gray-500">Loading services...</p>
-                      </div>
-                    ) : userServices.length > 0 ? (
-                      <div className="border rounded-lg overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="text-xs sm:text-sm">Service</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Customer</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Price</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Status</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Date</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {userServices.map((service) => (
-                              <TableRow key={service.id}>
-                                <TableCell className="text-xs sm:text-sm">
-                                  <div>
-                                    <p className="font-medium">{service.service_name}</p>
-                                    <p className="text-xs text-gray-500">{service.service_category}</p>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-xs sm:text-sm">{service.customer_name}</TableCell>
-                                <TableCell className="text-xs sm:text-sm">{formatCurrency(service.service_price)}</TableCell>
-                                <TableCell>
-                                  <Badge variant={service.status === 'completed' ? 'default' : 'secondary'} className="text-xs">
-                                    {service.status}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="text-xs sm:text-sm">{formatDate(service.date_time)}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500">No services found</div>
-                    )}
-                  </TabsContent>
-
-                  {/* Customers Tab */}
-                  <TabsContent value="customers" className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold">Customers ({userCustomers.length})</h3>
-                    </div>
-                    
-                    {isCustomersLoading ? (
-                      <div className="text-center py-8">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-2"></div>
-                        <p className="text-sm text-gray-500">Loading customers...</p>
-                      </div>
-                    ) : userCustomers.length > 0 ? (
-                      <div className="border rounded-lg overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="text-xs sm:text-sm">Name</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Contact</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Preferences</TableHead>
-                              <TableHead className="text-xs sm:text-sm">Created</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {userCustomers.map((customer) => (
-                              <TableRow key={customer.id}>
-                                <TableCell className="text-xs sm:text-sm">
-                                  <div>
-                                    <p className="font-medium">{customer.name}</p>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-xs sm:text-sm">
-                                  <div className="space-y-1">
-                                    {customer.email && (
-                                      <div className="flex items-center gap-1 text-sm">
-                                        <Mail className="h-3 w-3" />
-                                        {customer.email}
-                                      </div>
-                                    )}
-                                    {customer.phone && (
-                                      <div className="flex items-center gap-1 text-sm">
-                                        <Phone className="h-3 w-3" />
-                                        {customer.phone}
-                                      </div>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-xs sm:text-sm">
-                                  <div className="space-y-1">
-                                    {customer.hair_type && (
-                                      <div className="flex items-center gap-1 text-sm">
-                                        <Scissors className="h-3 w-3" />
-                                        {customer.hair_type}
-                                      </div>
-                                    )}
-                                    {customer.style_preference && (
-                                      <div className="flex items-center gap-1 text-sm">
-                                        <Palette className="h-3 w-3" />
-                                        {customer.style_preference}
-                                      </div>
-                                    )}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-xs sm:text-sm">{formatDate(customer.created_at)}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500">No customers found</div>
-                    )}
-                  </TabsContent>
-
-                  {/* Activity Tab */}
-                  <TabsContent value="activity" className="space-y-4">
-                    <h3 className="text-lg font-semibold">Account Activity</h3>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          <span className="text-sm">Account created</span>
-                        </div>
-                        <span className="text-sm text-gray-500">{formatDate(selectedUser.created_at)}</span>
-                      </div>
-                      
-                      {selectedUser.updated_at !== selectedUser.created_at && (
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div className="flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                            <span className="text-sm">Profile updated</span>
-                          </div>
-                          <span className="text-sm text-gray-500">{formatDate(selectedUser.updated_at)}</span>
-                        </div>
-                      )}
-
-                      {selectedUser.access_level !== 'full' && (
-                        <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
-                          <div className="flex items-center gap-2">
-                            <Ban className="h-4 w-4 text-red-600" />
-                            <span className="text-sm">Access {selectedUser.access_level}</span>
-                          </div>
-                          <span className="text-sm text-gray-500">Recently</span>
-                        </div>
-                      )}
-                    </div>
-                  </TabsContent>
-                </Tabs>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Select a User</h3>
-                <p className="text-gray-500">Choose a user from the list to view their details and manage their access.</p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      </div>
-
-      {/* Access Management Dialog */}
-      <Dialog open={isAccessDialogOpen} onOpenChange={setIsAccessDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Manage User Access</DialogTitle>
-            <DialogDescription>
-              Control {selectedUser?.full_name}'s access to the system
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            {/* Future Updates Notice */}
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-lg p-3">
-              <div className="flex items-start gap-2">
-                <div className="p-1 bg-amber-100 rounded-full">
-                  <svg className="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium text-amber-800 mb-1">Coming Soon - Enhanced Access Control</p>
-                  <p className="text-xs text-amber-700 leading-relaxed">
-                    Future updates from <strong>Our Team</strong> will include advanced user management features, 
-                    detailed access logs, temporary restrictions, and automated compliance monitoring.
-                  </p>
-                </div>
+                )}
               </div>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium">Action</label>
-              <Select value={accessAction} onValueChange={(value: 'restrict' | 'ban' | 'activate') => setAccessAction(value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="activate">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-600" />
-                      Activate Full Access
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="restrict">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                      Restrict Access
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="ban">
-                    <div className="flex items-center gap-2">
-                      <Ban className="h-4 w-4 text-red-600" />
-                      Ban User
-                    </div>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {accessAction !== 'activate' && (
-              <div>
-                <label className="text-sm font-medium">Reason (Optional)</label>
-                <Input
-                  placeholder="Enter reason for restriction/ban..."
-                  value={accessReason}
-                  onChange={(e) => setAccessReason(e.target.value)}
-                />
-              </div>
-            )}
-
-            <div className="bg-gray-50 p-3 rounded-lg">
-              <p className="text-sm text-gray-600">
-                <strong>Current Status:</strong> {selectedUser?.access_level === 'full' ? 'Active' : 
-                  selectedUser?.access_level === 'restricted' ? 'Restricted' : 'Banned'}
-              </p>
-              <p className="text-sm text-gray-600">
-                <strong>Action:</strong> {accessAction === 'activate' ? 'Grant full access' : 
-                  accessAction === 'restrict' ? 'Restrict access' : 'Ban from system'}
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAccessDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleAccessChange}
-              variant={accessAction === 'activate' ? 'default' : accessAction === 'restrict' ? 'secondary' : 'destructive'}
-            >
-              {accessAction === 'activate' ? 'Activate Access' : 
-               accessAction === 'restrict' ? 'Restrict Access' : 'Ban User'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

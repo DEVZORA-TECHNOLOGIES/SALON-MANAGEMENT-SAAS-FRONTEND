@@ -6,14 +6,14 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * Format currency amounts in Tanzanian Shillings (TZS)
+ * Format currency amounts in Ugandan Shillings (UGX)
  * @param amount - The amount to format
  * @returns Formatted currency string
  */
 export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-TZ', {
+  return new Intl.NumberFormat('en-UG', {
     style: 'currency',
-    currency: 'TZS',
+    currency: 'UGX',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);

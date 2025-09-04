@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw, Package, FileText, Minus } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw, Package, FileText, Minus, BarChart3 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { X } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -115,7 +116,11 @@ export default function Services() {
 
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
   const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>([]);
+  const [allServiceExpenses, setAllServiceExpenses] = useState<ServiceExpense[]>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState("services");
+  const [expenseFilterMonth, setExpenseFilterMonth] = useState("all");
+  const [expenseSortBy, setExpenseSortBy] = useState("date"); // date, service, amount, customer
   
   const { user } = useAuth();
   const { toast } = useToast();
@@ -202,96 +207,7 @@ export default function Services() {
     }
   }, [toast]);
 
-  useEffect(() => {
-    fetchData();
 
-    // Set up real-time subscriptions for automatic updates
-    const servicesSubscription = supabase
-      .channel('services_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'services'
-        },
-        (payload) => {
-          console.log('Services table changed:', payload);
-          // Refresh services data when changes occur
-          fetchData();
-        }
-      )
-      .subscribe();
-
-    const inventorySubscription = supabase
-      .channel('inventory_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'inventory_items'
-        },
-        (payload) => {
-          console.log('Inventory items table changed:', payload);
-          // Refresh inventory data when changes occur
-          fetchData();
-        }
-      )
-      .subscribe();
-
-    const serviceProductsSubscription = supabase
-      .channel('service_products_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'service_products'
-        },
-        (payload) => {
-          console.log('Service products table changed:', payload);
-          // Refresh both services and inventory when service products change
-          fetchData();
-        }
-      )
-      .subscribe();
-
-    const inventoryTransactionsSubscription = supabase
-      .channel('inventory_transactions_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'inventory_transactions'
-        },
-        (payload) => {
-          console.log('Inventory transactions table changed:', payload);
-          // Refresh inventory data when transactions occur
-          fetchData();
-        }
-      )
-      .subscribe();
-
-    // Listen for custom events from other pages that indicate inventory data changes
-    const handleInventoryDataChanged = (event: CustomEvent) => {
-      console.log('Services page - inventory data change detected:', event.detail);
-      // Refresh services data when inventory changes
-      fetchData();
-    };
-
-    window.addEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
-
-    // Cleanup subscriptions and event listeners on unmount
-    return () => {
-      servicesSubscription.unsubscribe();
-      inventorySubscription.unsubscribe();
-      serviceProductsSubscription.unsubscribe();
-      inventoryTransactionsSubscription.unsubscribe();
-      window.removeEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
-    };
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -663,6 +579,29 @@ export default function Services() {
     }
   };
 
+  const fetchAllServiceExpenses = async () => {
+    try {
+      const { data, error } = await (supabase as any)
+        .from("service_expenses")
+        .select(`
+          *,
+          services!inner (
+            id,
+            service_name,
+            customer_id,
+            customers (name, email, phone)
+          )
+        `)
+        .order("expense_date", { ascending: false });
+
+      if (error) throw error;
+      setAllServiceExpenses((data as ServiceExpense[]) || []);
+    } catch (error) {
+      console.error("Error fetching all service expenses:", error);
+      setAllServiceExpenses([]);
+    }
+  };
+
   const openDialog = async (service?: Service) => {
     if (service) {
       setEditingService(service);
@@ -1005,6 +944,153 @@ export default function Services() {
     });
   };
 
+  // Filter and sort expenses
+  const getFilteredAndSortedExpenses = () => {
+    let filtered = allServiceExpenses;
+
+    // Filter by month if selected (and not "all")
+    if (expenseFilterMonth && expenseFilterMonth !== "all") {
+      filtered = filtered.filter(expense => {
+        const expenseDate = new Date(expense.expense_date);
+        const expenseMonth = `${expenseDate.getFullYear()}-${String(expenseDate.getMonth() + 1).padStart(2, '0')}`;
+        return expenseMonth === expenseFilterMonth;
+      });
+    }
+
+    // Sort expenses
+    filtered.sort((a, b) => {
+      switch (expenseSortBy) {
+        case 'date':
+          return new Date(b.expense_date).getTime() - new Date(a.expense_date).getTime();
+        case 'service':
+          const serviceA = (a as any).services?.service_name || '';
+          const serviceB = (b as any).services?.service_name || '';
+          return serviceA.localeCompare(serviceB);
+        case 'amount':
+          return b.amount - a.amount;
+        case 'customer':
+          const customerA = (a as any).services?.customers?.name || '';
+          const customerB = (b as any).services?.customers?.name || '';
+          return customerA.localeCompare(customerB);
+        default:
+          return 0;
+      }
+    });
+
+    return filtered;
+  };
+
+  // Get available months for filtering
+  const getAvailableMonths = () => {
+    const months = new Set<string>();
+    allServiceExpenses.forEach(expense => {
+      const expenseDate = new Date(expense.expense_date);
+      const monthKey = `${expenseDate.getFullYear()}-${String(expenseDate.getMonth() + 1).padStart(2, '0')}`;
+      months.add(monthKey);
+    });
+    return Array.from(months).sort().reverse();
+  };
+
+  // Format month for display
+  const formatMonthDisplay = (monthKey: string) => {
+    const [year, month] = monthKey.split('-');
+    const date = new Date(parseInt(year), parseInt(month) - 1);
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+  };
+
+  useEffect(() => {
+    fetchData();
+    fetchAllServiceExpenses();
+
+    // Set up real-time subscriptions for automatic updates
+    const servicesSubscription = supabase
+      .channel('services_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'services'
+        },
+        (payload) => {
+          console.log('Services table changed:', payload);
+          // Refresh services data when changes occur
+          fetchData();
+          fetchAllServiceExpenses();
+        }
+      )
+      .subscribe();
+
+    const inventorySubscription = supabase
+      .channel('inventory_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'inventory_items'
+        },
+        (payload) => {
+          console.log('Inventory items table changed:', payload);
+          // Refresh inventory data when changes occur
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    const serviceProductsSubscription = supabase
+      .channel('service_products_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'service_products'
+        },
+        (payload) => {
+          console.log('Service products table changed:', payload);
+          // Refresh both services and inventory when service products change
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    const inventoryTransactionsSubscription = supabase
+      .channel('inventory_transactions_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'inventory_transactions'
+        },
+        (payload) => {
+          console.log('Inventory transactions table changed:', payload);
+          // Refresh inventory data when transactions occur
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    // Listen for custom events from other pages that indicate inventory data changes
+    const handleInventoryDataChanged = (event: CustomEvent) => {
+      console.log('Services page - inventory data change detected:', event.detail);
+      // Refresh services data when inventory changes
+      fetchData();
+    };
+
+    window.addEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
+
+    // Cleanup subscriptions and event listeners on unmount
+    return () => {
+      servicesSubscription.unsubscribe();
+      inventorySubscription.unsubscribe();
+      serviceProductsSubscription.unsubscribe();
+      inventoryTransactionsSubscription.unsubscribe();
+      window.removeEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
+    };
+  }, [fetchData, fetchAllServiceExpenses]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -1018,6 +1104,7 @@ export default function Services() {
           <Button 
             onClick={() => {
               fetchData();
+              fetchAllServiceExpenses();
               toast({
                 title: "🔄 Refreshed",
                 description: "Data refreshed successfully",
@@ -1038,6 +1125,26 @@ export default function Services() {
           </Button>
         </div>
       </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <TabsList className="grid w-full grid-cols-2 bg-gradient-to-r from-primary/10 to-accent/10 border-2 border-primary/20">
+          <TabsTrigger 
+            value="services" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <Scissors className="mr-2 h-4 w-4" />
+            Services
+          </TabsTrigger>
+          <TabsTrigger 
+            value="expenses" 
+            className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-lg transition-all duration-200"
+          >
+            <BarChart3 className="mr-2 h-4 w-4" />
+            Expenses Overview
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="services" className="space-y-6">
 
       <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
         <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
@@ -1167,6 +1274,182 @@ export default function Services() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="expenses" className="space-y-6">
+          {/* Customer Expenses Overview */}
+          <Card className="border-2 border-primary/10 shadow-lg bg-gradient-to-br from-pure-white to-primary/5">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-primary font-bold">Customer Expenses Overview</CardTitle>
+                  <CardDescription className="text-dark-gray font-medium">
+                    View expenses associated with services for budget management
+                  </CardDescription>
+                </div>
+                <Button
+                  onClick={() => {
+                    fetchAllServiceExpenses();
+                    toast({
+                      title: "🔄 Refreshed",
+                      description: "Expenses data refreshed successfully",
+                    });
+                  }}
+                  variant="outline"
+                  size="sm"
+                  className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30"
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Refresh
+                </Button>
+              </div>
+              
+              {/* Filter and Sort Controls */}
+              <div className="flex flex-wrap gap-4 mt-4">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="month-filter" className="text-sm font-medium text-dark-gray">
+                    Filter by Month:
+                  </Label>
+                  <Select value={expenseFilterMonth} onValueChange={setExpenseFilterMonth}>
+                    <SelectTrigger className="w-48 border-2 border-primary/20 focus:border-primary">
+                      <SelectValue placeholder="All months" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All months</SelectItem>
+                      {getAvailableMonths().map((monthKey) => (
+                        <SelectItem key={monthKey} value={monthKey}>
+                          {formatMonthDisplay(monthKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="sort-by" className="text-sm font-medium text-dark-gray">
+                    Sort by:
+                  </Label>
+                  <Select value={expenseSortBy} onValueChange={setExpenseSortBy}>
+                    <SelectTrigger className="w-40 border-2 border-primary/20 focus:border-primary">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="date">Date (Newest)</SelectItem>
+                      <SelectItem value="service">Service Name</SelectItem>
+                      <SelectItem value="amount">Amount (Highest)</SelectItem>
+                      <SelectItem value="customer">Customer Name</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                {expenseFilterMonth && expenseFilterMonth !== "all" && (
+                  <Button
+                    onClick={() => setExpenseFilterMonth("all")}
+                    variant="outline"
+                    size="sm"
+                    className="border-2 border-medium-gray/20 text-medium-gray hover:bg-medium-gray/10"
+                  >
+                    Clear Filter
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="space-y-4">
+                {(() => {
+                  const filteredExpenses = getFilteredAndSortedExpenses();
+                  return (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="bg-gradient-to-r from-accent/10 to-accent/20 p-4 rounded-lg border border-accent/20">
+                          <div className="flex items-center gap-2">
+                            <DollarSign className="h-5 w-5 text-accent" />
+                            <span className="font-semibold text-dark-gray">
+                              {expenseFilterMonth && expenseFilterMonth !== "all" ? 'Filtered' : 'Total'} Service Expenses
+                            </span>
+                          </div>
+                          <div className="text-2xl font-bold text-accent mt-2">
+                            {formatCurrency(filteredExpenses.reduce((total, expense) => total + expense.amount, 0))}
+                          </div>
+                        </div>
+                        <div className="bg-gradient-to-r from-primary/10 to-primary/20 p-4 rounded-lg border border-primary/20">
+                          <div className="flex items-center gap-2">
+                            <Users className="h-5 w-5 text-primary" />
+                            <span className="font-semibold text-dark-gray">
+                              {expenseFilterMonth && expenseFilterMonth !== "all" ? 'Filtered' : 'Total'} Customers
+                            </span>
+                          </div>
+                          <div className="text-2xl font-bold text-primary mt-2">
+                            {new Set(filteredExpenses.map(e => (e as any).services?.customer_id).filter(Boolean)).size}
+                          </div>
+                        </div>
+                        <div className="bg-gradient-to-r from-medium-gray/10 to-medium-gray/20 p-4 rounded-lg border border-medium-gray/20">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-5 w-5 text-medium-gray" />
+                            <span className="font-semibold text-dark-gray">
+                              {expenseFilterMonth && expenseFilterMonth !== "all" ? 'Filtered' : 'Total'} Records
+                            </span>
+                          </div>
+                          <div className="text-2xl font-bold text-medium-gray mt-2">
+                            {filteredExpenses.length}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="mt-6">
+                        <div className="flex items-center justify-between mb-4">
+                          <h3 className="text-lg font-semibold text-dark-gray">
+                            {expenseFilterMonth && expenseFilterMonth !== "all" ? `Expenses for ${formatMonthDisplay(expenseFilterMonth)}` : 'All Service Expenses'}
+                          </h3>
+                          <div className="text-sm text-medium-gray">
+                            Showing {filteredExpenses.length} of {allServiceExpenses.length} expenses
+                          </div>
+                        </div>
+                        
+                        {filteredExpenses.length > 0 ? (
+                          <div className="space-y-2 max-h-96 overflow-y-auto">
+                            {filteredExpenses.map((expense) => (
+                              <div key={expense.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-2 h-2 bg-accent rounded-full"></div>
+                                  <div>
+                                    <div className="font-medium text-dark-gray">
+                                      {(expense as any).services?.customers?.name || 'Unknown Customer'}
+                                    </div>
+                                    <div className="text-sm text-medium-gray">
+                                      {expense.expense_name} - {(expense as any).services?.service_name}
+                                    </div>
+                                    {expense.category && (
+                                      <div className="text-xs text-medium-gray mt-1">
+                                        Category: {expense.category}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="font-semibold text-accent">{formatCurrency(expense.amount)}</div>
+                                  <div className="text-sm text-medium-gray">{formatDate(expense.expense_date)}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8 text-medium-gray">
+                            {expenseFilterMonth && expenseFilterMonth !== "all"
+                              ? `No expenses found for ${formatMonthDisplay(expenseFilterMonth)}`
+                              : 'No expenses recorded yet'
+                            }
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Right Side Panel Overlay */}
       {isDialogOpen && (
