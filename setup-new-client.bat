@@ -37,3 +37,4 @@ echo    - APP_DOCUMENTATION.md (feature documentation)
 echo.
 echo 🎉 Setup template ready for your new client!
 pause
+

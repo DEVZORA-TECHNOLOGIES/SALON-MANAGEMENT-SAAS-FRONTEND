@@ -37,3 +37,4 @@ If you get errors when running the script:
 3. Verify you have the correct permissions
 
 The Periodic Services feature will work perfectly once the database table is created!
+

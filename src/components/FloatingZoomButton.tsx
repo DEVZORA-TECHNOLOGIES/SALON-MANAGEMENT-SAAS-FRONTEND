@@ -14,31 +14,32 @@ const calculateOptimalZoom = () => {
   const screenWidth = window.innerWidth;
   const screenHeight = window.innerHeight;
   
-  // Base optimal widths for different screen sizes
-  const optimalWidths = {
-    mobile: 375,    // iPhone standard
-    tablet: 768,    // iPad standard
-    desktop: 1200,  // Desktop standard
-    large: 1920     // Large desktop
-  };
+  // Target optimal width for the app content
+  const targetWidth = 1200; // Standard desktop width for the app
   
-  // Determine device type and calculate zoom
+  // Calculate zoom based on screen width vs target width
+  let calculatedZoom = (targetWidth / screenWidth) * 100;
+  
+  // Apply constraints based on screen size
   if (screenWidth <= 480) {
-    // Mobile devices - usually need 100% or slightly less
-    return Math.min(100, Math.max(85, (optimalWidths.mobile / screenWidth) * 100));
+    // Mobile devices - keep at 100% for touch usability
+    calculatedZoom = Math.min(100, Math.max(90, calculatedZoom));
   } else if (screenWidth <= 768) {
-    // Small tablets - usually need slight zoom out
-    return Math.min(95, Math.max(80, (optimalWidths.tablet / screenWidth) * 100));
+    // Small tablets - slight zoom out
+    calculatedZoom = Math.min(95, Math.max(80, calculatedZoom));
   } else if (screenWidth <= 1024) {
-    // Medium screens - usually need moderate zoom out
-    return Math.min(90, Math.max(75, (optimalWidths.desktop / screenWidth) * 100));
+    // Medium screens - moderate zoom out
+    calculatedZoom = Math.min(90, Math.max(75, calculatedZoom));
   } else if (screenWidth <= 1440) {
-    // Large screens - usually need more zoom out
-    return Math.min(85, Math.max(70, (optimalWidths.desktop / screenWidth) * 100));
+    // Large screens - more zoom out
+    calculatedZoom = Math.min(85, Math.max(70, calculatedZoom));
   } else {
-    // Very large screens - need significant zoom out
-    return Math.min(80, Math.max(60, (optimalWidths.large / screenWidth) * 100));
+    // Very large screens - significant zoom out
+    calculatedZoom = Math.min(80, Math.max(60, calculatedZoom));
   }
+  
+  // Round to nearest 5 for cleaner values
+  return Math.round(calculatedZoom / 5) * 5;
 };
 
 export default function FloatingZoomButton({
@@ -53,25 +54,93 @@ export default function FloatingZoomButton({
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const buttonRef = useRef<HTMLDivElement>(null);
 
-  // Apply zoom to the entire app
+  // Apply zoom to the entire app with proper viewport handling
   useEffect(() => {
     const appElement = document.getElementById('root');
+    const body = document.body;
+    const html = document.documentElement;
+    
     if (appElement) {
+      // Apply zoom to the root element
       appElement.style.transform = `scale(${zoom / 100})`;
       appElement.style.transformOrigin = 'top left';
       appElement.style.transition = 'transform 0.2s ease-in-out';
+      
+      // Calculate the scaled dimensions
+      const scaledWidth = window.innerWidth * (zoom / 100);
+      const scaledHeight = window.innerHeight * (zoom / 100);
+      
+      // Adjust body and html to prevent white spaces
+      body.style.width = `${scaledWidth}px`;
+      body.style.height = `${scaledHeight}px`;
+      body.style.overflow = 'hidden';
+      body.classList.add('zoomed');
+      
+      html.style.width = `${scaledWidth}px`;
+      html.style.height = `${scaledHeight}px`;
+      html.style.overflow = 'hidden';
+      html.classList.add('zoomed');
+      
+      // Ensure the viewport is properly sized
+      const viewport = document.querySelector('meta[name="viewport"]');
+      if (viewport) {
+        viewport.setAttribute('content', `width=device-width, initial-scale=${zoom / 100}, user-scalable=no`);
+      }
     }
+    
+    // Cleanup function
+    return () => {
+      if (appElement) {
+        appElement.style.transform = '';
+        appElement.style.transformOrigin = '';
+        appElement.style.transition = '';
+      }
+      body.style.width = '';
+      body.style.height = '';
+      body.style.overflow = '';
+      body.classList.remove('zoomed');
+      html.style.width = '';
+      html.style.height = '';
+      html.style.overflow = '';
+      html.classList.remove('zoomed');
+    };
   }, [zoom]);
 
-  // Handle window resize to recalculate optimal zoom
+  // Handle window resize to recalculate optimal zoom and update viewport
   useEffect(() => {
     const handleResize = () => {
       const newOptimalZoom = calculateOptimalZoom();
       setZoom(newOptimalZoom);
+      
+      // Update viewport dimensions immediately
+      const appElement = document.getElementById('root');
+      const body = document.body;
+      const html = document.documentElement;
+      
+      if (appElement) {
+        const scaledWidth = window.innerWidth * (newOptimalZoom / 100);
+        const scaledHeight = window.innerHeight * (newOptimalZoom / 100);
+        
+        body.style.width = `${scaledWidth}px`;
+        body.style.height = `${scaledHeight}px`;
+        
+        html.style.width = `${scaledWidth}px`;
+        html.style.height = `${scaledHeight}px`;
+      }
     };
 
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    // Add debounced resize handler to prevent excessive calculations
+    let timeoutId: NodeJS.Timeout;
+    const debouncedHandleResize = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(handleResize, 150);
+    };
+
+    window.addEventListener('resize', debouncedHandleResize);
+    return () => {
+      window.removeEventListener('resize', debouncedHandleResize);
+      clearTimeout(timeoutId);
+    };
   }, []);
 
   // Handle mouse down for dragging
@@ -144,7 +213,7 @@ export default function FloatingZoomButton({
   return (
     <div
       ref={buttonRef}
-      className="fixed z-50 select-none"
+      className="fixed z-50 select-none zoom-button"
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,

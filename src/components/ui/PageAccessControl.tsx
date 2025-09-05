@@ -79,7 +79,7 @@ export function PageAccessControl({
   }, [profile, pageKey]);
 
   const isDefaultUserPage = (pageKey: string): boolean => {
-    const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts'];
+    const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts', 'expenses'];
     return defaultUserPages.includes(pageKey);
   };
 
@@ -266,3 +266,4 @@ export function PageAccessControl({
   // User has proper access, render children
   return <>{children}</>;
 }
+

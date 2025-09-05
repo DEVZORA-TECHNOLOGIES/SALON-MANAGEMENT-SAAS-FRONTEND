@@ -31,6 +31,7 @@ export function PermissionTestPanel() {
     { key: 'customers', name: 'Customers' },
     { key: 'workers', name: 'Workers' },
     { key: 'inventory', name: 'Inventory' },
+    { key: 'expenses', name: 'Expenses' },
     { key: 'alerts', name: 'Alerts' },
     { key: 'admin-management', name: 'Admin Management' },
     { key: 'worker-payroll', name: 'Worker Payroll' },
@@ -38,7 +39,7 @@ export function PermissionTestPanel() {
     { key: 'settings', name: 'Settings' },
   ];
 
-  const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts'];
+  const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'expenses', 'alerts'];
 
   useEffect(() => {
     const updatePageInfos = () => {
@@ -224,3 +225,4 @@ export function PermissionTestPanel() {
     </Card>
   );
 }
+

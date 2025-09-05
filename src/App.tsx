@@ -24,6 +24,7 @@ import { AccessControl } from "@/components/ui/AccessControl";
 import { PageAccessControl } from "@/components/ui/PageAccessControl";
 import WorkerPayroll from "./pages/WorkerPayroll";
 import FinancialAnalytics from "./pages/FinancialAnalytics";
+import Expenses from "./pages/Expenses";
 import FloatingZoomButton from "./components/FloatingZoomButton";
 
 const queryClient = new QueryClient();
@@ -101,6 +102,11 @@ function AppContent() {
           <Route path="/financial-analytics" element={
             <PageAccessControl profile={profile} pageKey="financial-analytics">
               <FinancialAnalytics />
+            </PageAccessControl>
+          } />
+          <Route path="/expenses" element={
+            <PageAccessControl profile={profile} pageKey="expenses">
+              <Expenses />
             </PageAccessControl>
           } />
           <Route path="/settings" element={

@@ -79,3 +79,4 @@ If issues persist, check:
 2. Browser network tab for failed requests
 3. Console errors in the browser
 4. Database logs in Supabase
+

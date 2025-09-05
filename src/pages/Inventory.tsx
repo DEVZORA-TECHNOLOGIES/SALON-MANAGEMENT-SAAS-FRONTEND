@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard, Users } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard, Users, User } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import type { ProcessCartCheckoutParams, ProcessCartCheckoutResult } from "@/types/supabase";
 import { InventoryReceiptDialog } from "@/components/inventory/InventoryReceiptDialog";
+import { SalesReceiptDialog } from "@/components/inventory/SalesReceiptDialog";
 import { formatCurrency } from "@/lib/utils";
 import { inventoryItemValidation, InventoryItemFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
@@ -57,6 +59,40 @@ interface Transaction {
     current_stock: number;
     category_id: string | null;
   };
+}
+
+interface SalesTransaction {
+  id: string;
+  customer_name: string;
+  customer_phone: string | null;
+  payment_method: string;
+  reference_number: string | null;
+  total_amount: number;
+  items_count: number;
+  status: string;
+  created_at: string;
+  created_by: string;
+  sales_items?: SalesItem[];
+}
+
+interface SalesItem {
+  id: string;
+  sale_id: string;
+  inventory_item_id: string;
+  item_name: string;
+  unit_price: number;
+  quantity: number;
+  total_price: number;
+  created_at: string;
+}
+
+interface TransactionFormData {
+  transaction_type: string;
+  quantity: string;
+  unit_price: string;
+  reason: string;
+  reference_number: string;
+  item_id: string;
 }
 
 // Cart interfaces
@@ -121,6 +157,7 @@ export default function Inventory() {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [salesTransactions, setSalesTransactions] = useState<SalesTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isTransactionDialogOpen, setIsTransactionDialogOpen] = useState(false);
@@ -159,29 +196,38 @@ export default function Inventory() {
   
   const [formData, setFormData] = useState<InventoryItemFormData>({
     name: "",
-    current_stock: "0",
-    min_stock_level: "0",
-    max_stock_level: "0",
-    unit_price: "0",
+    current_stock: 0,
+    min_stock_level: 0,
+    max_stock_level: 0,
+    unit_price: 0,
     expiry_date: "",
     supplier: "",
     barcode: "",
     category_id: "",
   });
-  const [transactionData, setTransactionData] = useState({
+  const [transactionData, setTransactionData] = useState<TransactionFormData>({
     transaction_type: "",
     quantity: "",
     unit_price: "",
     reason: "",
     reference_number: "",
+    item_id: "",
   });
   
   // Receipt dialog state
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isSalesReceiptOpen, setIsSalesReceiptOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [selectedSalesTransaction, setSelectedSalesTransaction] = useState<SalesTransaction | null>(null);
+  const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   
   const { user } = useAuth();
   const { toast } = useToast();
+
+  // Filter sales transactions by customer name
+  const filteredSalesTransactions = salesTransactions.filter(sale =>
+    sale.customer_name.toLowerCase().includes(customerSearchQuery.toLowerCase())
+  );
 
   // Secure input handler with sanitization
   const handleInputChange = (field: keyof InventoryItemFormData, value: string | number) => {
@@ -207,6 +253,407 @@ export default function Inventory() {
     setFormData(prev => ({ ...prev, [field]: sanitizedValue }));
   };
 
+
+  // Clean up expired cart data (older than 7 days)
+  useEffect(() => {
+    const cleanupExpiredCart = () => {
+      const cartData = localStorage.getItem('salon-cart');
+      if (cartData) {
+        try {
+          const parsedCart = JSON.parse(cartData);
+          // If cart is older than 7 days, clear it
+          const cartAge = Date.now() - new Date(parsedCart.lastUpdated || 0).getTime();
+          const sevenDays = 7 * 24 * 60 * 60 * 1000;
+          
+          if (cartAge > sevenDays) {
+            localStorage.removeItem('salon-cart');
+            setCart({ items: [], total: 0, itemCount: 0 });
+          }
+        } catch (error) {
+          console.error('Error checking cart age:', error);
+          localStorage.removeItem('salon-cart');
+        }
+      }
+    };
+
+    cleanupExpiredCart();
+    // Check every hour
+    const interval = setInterval(cleanupExpiredCart, 60 * 60 * 1000);
+    
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [itemsResponse, categoriesResponse, transactionsResponse, salesResponse] = await Promise.all([
+        supabase.from("inventory_items").select("*").order("created_at", { ascending: false }),
+        supabase.from("inventory_categories").select("*").order("name"),
+        supabase.from("inventory_transactions").select(`
+          *,
+          inventory_items(id, name, unit_price, supplier, current_stock, category_id)
+        `).order("created_at", { ascending: false }).limit(50),
+        (supabase as unknown as { from: (table: string) => { select: (columns: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: SalesTransaction[] | null; error: unknown }> } } } }).from("sales_transactions").select(`
+          *,
+          sales_items(*)
+        `).order("created_at", { ascending: false }).limit(100)
+      ]);
+
+      if (itemsResponse.error) throw itemsResponse.error;
+      if (categoriesResponse.error) throw categoriesResponse.error;
+      if (transactionsResponse.error) throw transactionsResponse.error;
+      if (salesResponse.error) throw salesResponse.error;
+
+      setItems(itemsResponse.data || []);
+      setCategories(categoriesResponse.data || []);
+      setTransactions(transactionsResponse.data || []);
+      setSalesTransactions(salesResponse.data || []);
+    } catch (error) {
+      console.error("Error fetching data:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load inventory data",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [toast]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    try {
+      const itemData = {
+        name: formData.name,
+        current_stock: parseInt(formData.current_stock.toString()) || 0,
+        min_stock_level: parseInt(formData.min_stock_level.toString()) || 0,
+        max_stock_level: parseInt(formData.max_stock_level.toString()) || 100,
+        unit_price: parseFloat(formData.unit_price.toString()) || 0,
+        expiry_date: formData.expiry_date || null,
+        supplier: formData.supplier || null,
+        barcode: formData.barcode || null,
+        category_id: formData.category_id || null,
+      };
+
+      if (editingItem) {
+        const { error } = await supabase
+          .from("inventory_items")
+          .update(itemData)
+          .eq("id", editingItem.id);
+
+        if (error) throw error;
+        toast({ title: "Success", description: "Item updated successfully" });
+      } else {
+        const { error } = await supabase
+          .from("inventory_items")
+          .insert({ ...itemData, created_by: user.id });
+
+        if (error) throw error;
+        toast({ title: "Success", description: "Item created successfully" });
+      }
+
+      setIsDialogOpen(false);
+      setEditingItem(null);
+      setFormData({
+        name: "",
+        current_stock: 0,
+        min_stock_level: 0,
+        max_stock_level: 0,
+        unit_price: 0,
+        expiry_date: "",
+        supplier: "",
+        barcode: "",
+        category_id: "",
+      });
+      fetchData();
+    } catch (error) {
+      console.error("Error saving item:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save item",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    // If no selectedItem, we need to find the item from transactionData.item_id
+    let itemToUpdate = selectedItem;
+    if (!itemToUpdate && transactionData.item_id) {
+      itemToUpdate = items.find(item => item.id === transactionData.item_id) || null;
+    }
+
+    if (!itemToUpdate) {
+      toast({
+        title: "Error",
+        description: "Please select an item to add stock to",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const quantity = parseInt(transactionData.quantity);
+      const isStockIn = transactionData.transaction_type === 'stock_in';
+      const newStock = isStockIn 
+        ? itemToUpdate.current_stock + quantity 
+        : itemToUpdate.current_stock - quantity;
+
+      if (!isStockIn && newStock < 0) {
+        toast({
+          title: "Error",
+          description: "Cannot remove more stock than available",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Create transaction
+      const { error: transactionError } = await supabase
+        .from("inventory_transactions")
+        .insert({
+          item_id: itemToUpdate.id,
+          transaction_type: transactionData.transaction_type, // 'stock_in' | 'stock_out'
+          quantity: quantity,
+          unit_price: parseFloat(transactionData.unit_price) || null,
+          total_amount: transactionData.unit_price ? parseFloat(transactionData.unit_price) * quantity : null,
+          reason: transactionData.reason || null,
+          reference_number: transactionData.reference_number || null,
+          created_by: user.id,
+        });
+
+      if (transactionError) throw transactionError;
+
+      // Update item stock
+      const { error: updateError } = await supabase
+        .from("inventory_items")
+        .update({ current_stock: newStock })
+        .eq("id", itemToUpdate.id);
+
+      if (updateError) throw updateError;
+
+      // Stock addition completed successfully - no receipt needed
+
+      toast({ title: "Success", description: `Successfully added ${quantity} units of stock to ${itemToUpdate.name}` });
+      setIsTransactionDialogOpen(false);
+      setSelectedItem(null);
+      setTransactionData({
+        transaction_type: "",
+        quantity: "",
+        unit_price: "",
+        reason: "",
+        reference_number: "",
+        item_id: "",
+      });
+      fetchData();
+    } catch (error) {
+      console.error("Error recording transaction:", error);
+      toast({
+        title: "Error",
+        description: "Failed to record transaction",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this item? This action cannot be undone.")) return;
+
+    try {
+      // First check if there are any related transactions
+      const { data: transactions, error: checkError } = await supabase
+        .from("inventory_transactions")
+        .select("id")
+        .eq("item_id", id)
+        .limit(1);
+
+      if (checkError) throw checkError;
+
+      if (transactions && transactions.length > 0) {
+        toast({
+          title: "Cannot Delete Item",
+          description: "This item has transaction history and cannot be deleted. Consider archiving instead.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Check if item is used in any services
+      const { data: serviceProducts, error: serviceCheckError } = await supabase
+        .from("service_products")
+        .select("id")
+        .eq("product_id", id)
+        .limit(1);
+
+      if (serviceCheckError) throw serviceCheckError;
+
+      if (serviceProducts && serviceProducts.length > 0) {
+        toast({
+          title: "Cannot Delete Item",
+          description: "This item is used in services and cannot be deleted.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Proceed with deletion
+      const { error } = await supabase
+        .from("inventory_items")
+        .delete()
+        .eq("id", id);
+
+      if (error) throw error;
+      
+      toast({ 
+        title: "Success", 
+        description: "Item deleted successfully",
+        className: "bg-green-50 border-green-200 text-green-800"
+      });
+      fetchData();
+    } catch (error: unknown) {
+      console.error("Error deleting item:", error);
+      
+      let errorMessage = "Failed to delete item";
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23503') {
+        errorMessage = "Cannot delete item: it has related records";
+      } else if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+        errorMessage = error.message;
+      }
+      
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const openDialog = (item?: InventoryItem) => {
+    if (item) {
+      setEditingItem(item);
+      setFormData({
+        name: item.name,
+        current_stock: item.current_stock,
+        min_stock_level: item.min_stock_level,
+        max_stock_level: item.max_stock_level,
+        unit_price: item.unit_price,
+        expiry_date: item.expiry_date || "",
+        supplier: item.supplier || "",
+        barcode: item.barcode || "",
+        category_id: item.category_id || "",
+      });
+    } else {
+      setEditingItem(null);
+      setFormData({
+        name: "",
+        current_stock: 0,
+        min_stock_level: 10,
+        max_stock_level: 100,
+        unit_price: 0,
+        expiry_date: "",
+        supplier: "",
+        barcode: "",
+        category_id: "",
+      });
+    }
+    setIsDialogOpen(true);
+  };
+
+  const openTransactionDialog = (item: InventoryItem) => {
+    setSelectedItem(item);
+    setTransactionData({
+      transaction_type: "stock_in",
+      quantity: "",
+      unit_price: item.unit_price.toString(),
+      reason: "",
+      reference_number: "",
+      item_id: item.id,
+    });
+    setIsTransactionDialogOpen(true);
+  };
+
+  const openReceipt = (transaction: Transaction) => {
+    setSelectedTransaction(transaction);
+    setIsReceiptOpen(true);
+  };
+
+  const openSalesReceipt = (sale: SalesTransaction) => {
+    setSelectedSalesTransaction(sale);
+    setIsSalesReceiptOpen(true);
+  };
+
+  // Cart persistence helper
+  const saveCartToStorage = useCallback((cartData: Cart) => {
+    try {
+      const cartWithTimestamp = {
+        ...cartData,
+        lastUpdated: new Date().toISOString()
+      };
+      localStorage.setItem('salon-cart', JSON.stringify(cartWithTimestamp));
+    } catch (error) {
+      console.error('Error saving cart to localStorage:', error);
+    }
+  }, []);
+
+  // Validate cart items against current inventory
+  const validateCartItems = useCallback(() => {
+    if (items.length === 0 || cart.items.length === 0) return;
+    
+    let cartUpdated = false;
+    const validatedItems = cart.items.filter(cartItem => {
+      const inventoryItem = items.find(item => item.id === cartItem.id);
+      
+      if (!inventoryItem) {
+        // Item no longer exists in inventory
+        cartUpdated = true;
+        return false;
+      }
+      
+      if (inventoryItem.current_stock < cartItem.quantity) {
+        // Adjust quantity to available stock
+        cartUpdated = true;
+        return true; // Keep item but will update quantity
+      }
+      
+      return true;
+    }).map(cartItem => {
+      const inventoryItem = items.find(item => item.id === cartItem.id);
+      if (inventoryItem && inventoryItem.current_stock < cartItem.quantity) {
+        // Adjust quantity to available stock
+        return { ...cartItem, quantity: inventoryItem.current_stock };
+      }
+      return cartItem;
+    });
+    
+    if (cartUpdated) {
+      const newTotal = validatedItems.reduce((sum, cartItem) => 
+        sum + (cartItem.unit_price * cartItem.quantity), 0
+      );
+      
+      const newCart = {
+        items: validatedItems,
+        total: newTotal,
+        itemCount: validatedItems.reduce((sum, cartItem) => sum + cartItem.quantity, 0)
+      };
+      
+      setCart(newCart);
+      saveCartToStorage(newCart);
+      
+      if (validatedItems.length < cart.items.length) {
+        toast({
+          title: "Cart Updated",
+          description: "Some items were removed or quantities adjusted due to stock changes",
+          variant: "destructive",
+        });
+      }
+    }
+  }, [items, cart.items, toast, setCart, saveCartToStorage]);
+
+  // Main data fetching and subscription setup
   useEffect(() => {
     fetchData();
     
@@ -301,347 +748,7 @@ export default function Inventory() {
       servicesSubscription.unsubscribe();
       window.removeEventListener('inventory-data-changed', handleInventoryDataChanged as EventListener);
     };
-  }, []);
-
-  // Clean up expired cart data (older than 7 days)
-  useEffect(() => {
-    const cleanupExpiredCart = () => {
-      const cartData = localStorage.getItem('salon-cart');
-      if (cartData) {
-        try {
-          const parsedCart = JSON.parse(cartData);
-          // If cart is older than 7 days, clear it
-          const cartAge = Date.now() - new Date(parsedCart.lastUpdated || 0).getTime();
-          const sevenDays = 7 * 24 * 60 * 60 * 1000;
-          
-          if (cartAge > sevenDays) {
-            localStorage.removeItem('salon-cart');
-            setCart({ items: [], total: 0, itemCount: 0 });
-          }
-        } catch (error) {
-          console.error('Error checking cart age:', error);
-          localStorage.removeItem('salon-cart');
-        }
-      }
-    };
-
-    cleanupExpiredCart();
-    // Check every hour
-    const interval = setInterval(cleanupExpiredCart, 60 * 60 * 1000);
-    
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [itemsResponse, categoriesResponse, transactionsResponse] = await Promise.all([
-        supabase.from("inventory_items").select("*").order("created_at", { ascending: false }),
-        supabase.from("inventory_categories").select("*").order("name"),
-        supabase.from("inventory_transactions").select(`
-          *,
-          inventory_items(id, name, unit_price, supplier, current_stock, category_id)
-        `).order("created_at", { ascending: false }).limit(50)
-      ]);
-
-      if (itemsResponse.error) throw itemsResponse.error;
-      if (categoriesResponse.error) throw categoriesResponse.error;
-      if (transactionsResponse.error) throw transactionsResponse.error;
-
-      setItems(itemsResponse.data || []);
-      setCategories(categoriesResponse.data || []);
-      setTransactions(transactionsResponse.data || []);
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load inventory data",
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-
-    try {
-      const itemData = {
-        name: formData.name,
-        current_stock: parseInt(formData.current_stock.toString()) || 0,
-        min_stock_level: parseInt(formData.min_stock_level.toString()) || 0,
-        max_stock_level: parseInt(formData.max_stock_level.toString()) || 100,
-        unit_price: parseFloat(formData.unit_price.toString()) || 0,
-        expiry_date: formData.expiry_date || null,
-        supplier: formData.supplier || null,
-        barcode: formData.barcode || null,
-        category_id: formData.category_id || null,
-      };
-
-      if (editingItem) {
-        const { error } = await supabase
-          .from("inventory_items")
-          .update(itemData)
-          .eq("id", editingItem.id);
-
-        if (error) throw error;
-        toast({ title: "Success", description: "Item updated successfully" });
-      } else {
-        const { error } = await supabase
-          .from("inventory_items")
-          .insert({ ...itemData, created_by: user.id });
-
-        if (error) throw error;
-        toast({ title: "Success", description: "Item created successfully" });
-      }
-
-      setIsDialogOpen(false);
-      setEditingItem(null);
-      setFormData({
-        name: "",
-        current_stock: "0",
-        min_stock_level: "0",
-        max_stock_level: "0",
-        unit_price: "0",
-        expiry_date: "",
-        supplier: "",
-        barcode: "",
-        category_id: "",
-      });
-      fetchData();
-    } catch (error) {
-      console.error("Error saving item:", error);
-      toast({
-        title: "Error",
-        description: "Failed to save item",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleTransaction = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !selectedItem) return;
-
-    try {
-      const quantity = parseInt(transactionData.quantity);
-      const isStockIn = transactionData.transaction_type === 'stock_in';
-      const newStock = isStockIn 
-        ? selectedItem.current_stock + quantity 
-        : selectedItem.current_stock - quantity;
-
-      if (!isStockIn && newStock < 0) {
-        toast({
-          title: "Error",
-          description: "Cannot remove more stock than available",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Create transaction
-      const { error: transactionError } = await supabase
-        .from("inventory_transactions")
-        .insert({
-          item_id: selectedItem.id,
-          transaction_type: transactionData.transaction_type, // 'stock_in' | 'stock_out'
-          quantity: quantity,
-          unit_price: parseFloat(transactionData.unit_price) || null,
-          total_amount: transactionData.unit_price ? parseFloat(transactionData.unit_price) * quantity : null,
-          reason: transactionData.reason || null,
-          reference_number: transactionData.reference_number || null,
-          created_by: user.id,
-        });
-
-      if (transactionError) throw transactionError;
-
-      // Update item stock
-      const { error: updateError } = await supabase
-        .from("inventory_items")
-        .update({ current_stock: newStock })
-        .eq("id", selectedItem.id);
-
-      if (updateError) throw updateError;
-
-      // Get the created transaction to show receipt
-      const { data: newTransaction, error: fetchError } = await supabase
-        .from("inventory_transactions")
-        .select(`
-          *,
-          inventory_items(id, name, unit_price, supplier, current_stock, category_id)
-        `)
-        .eq("item_id", selectedItem.id)
-        .eq("created_by", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
-
-      if (fetchError) {
-        console.warn("Could not fetch transaction for receipt:", fetchError);
-      } else {
-        // Show receipt for the new transaction
-        setSelectedTransaction(newTransaction);
-        setIsReceiptOpen(true);
-      }
-
-      toast({ title: "Success", description: "Transaction recorded successfully" });
-      setIsTransactionDialogOpen(false);
-      setSelectedItem(null);
-      setTransactionData({
-        transaction_type: "",
-        quantity: "",
-        unit_price: "",
-        reason: "",
-        reference_number: "",
-      });
-      fetchData();
-    } catch (error) {
-      console.error("Error recording transaction:", error);
-      toast({
-        title: "Error",
-        description: "Failed to record transaction",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this item?")) return;
-
-    try {
-      const { error } = await supabase
-        .from("inventory_items")
-        .delete()
-        .eq("id", id);
-
-      if (error) throw error;
-      toast({ title: "Success", description: "Item deleted successfully" });
-      fetchData();
-    } catch (error) {
-      console.error("Error deleting item:", error);
-      toast({
-        title: "Error",
-        description: "Failed to delete item",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const openDialog = (item?: InventoryItem) => {
-    if (item) {
-      setEditingItem(item);
-      setFormData({
-        name: item.name,
-        current_stock: item.current_stock.toString(),
-        min_stock_level: item.min_stock_level.toString(),
-        max_stock_level: item.max_stock_level.toString(),
-        unit_price: item.unit_price.toString(),
-        expiry_date: item.expiry_date || "",
-        supplier: item.supplier || "",
-        barcode: item.barcode || "",
-        category_id: item.category_id || "",
-      });
-    } else {
-      setEditingItem(null);
-      setFormData({
-        name: "",
-        current_stock: "0",
-        min_stock_level: "10",
-        max_stock_level: "100",
-        unit_price: "0",
-        expiry_date: "",
-        supplier: "",
-        barcode: "",
-        category_id: "",
-      });
-    }
-    setIsDialogOpen(true);
-  };
-
-  const openTransactionDialog = (item: InventoryItem) => {
-    setSelectedItem(item);
-    setTransactionData({
-      transaction_type: "",
-      quantity: "",
-      unit_price: item.unit_price.toString(),
-      reason: "",
-      reference_number: "",
-    });
-    setIsTransactionDialogOpen(true);
-  };
-
-  const openReceipt = (transaction: Transaction) => {
-    setSelectedTransaction(transaction);
-    setIsReceiptOpen(true);
-  };
-
-  // Cart persistence helper
-  const saveCartToStorage = (cartData: Cart) => {
-    try {
-      const cartWithTimestamp = {
-        ...cartData,
-        lastUpdated: new Date().toISOString()
-      };
-      localStorage.setItem('salon-cart', JSON.stringify(cartWithTimestamp));
-    } catch (error) {
-      console.error('Error saving cart to localStorage:', error);
-    }
-  };
-
-  // Validate cart items against current inventory
-  const validateCartItems = () => {
-    if (items.length === 0 || cart.items.length === 0) return;
-    
-    let cartUpdated = false;
-    const validatedItems = cart.items.filter(cartItem => {
-      const inventoryItem = items.find(item => item.id === cartItem.id);
-      
-      if (!inventoryItem) {
-        // Item no longer exists in inventory
-        cartUpdated = true;
-        return false;
-      }
-      
-      if (inventoryItem.current_stock < cartItem.quantity) {
-        // Adjust quantity to available stock
-        cartUpdated = true;
-        return true; // Keep item but will update quantity
-      }
-      
-      return true;
-    }).map(cartItem => {
-      const inventoryItem = items.find(item => item.id === cartItem.id);
-      if (inventoryItem && inventoryItem.current_stock < cartItem.quantity) {
-        // Adjust quantity to available stock
-        return { ...cartItem, quantity: inventoryItem.current_stock };
-      }
-      return cartItem;
-    });
-    
-    if (cartUpdated) {
-      const newTotal = validatedItems.reduce((sum, cartItem) => 
-        sum + (cartItem.unit_price * cartItem.quantity), 0
-      );
-      
-      const newCart = {
-        items: validatedItems,
-        total: newTotal,
-        itemCount: validatedItems.reduce((sum, cartItem) => sum + cartItem.quantity, 0)
-      };
-      
-      setCart(newCart);
-      saveCartToStorage(newCart);
-      
-      if (validatedItems.length < cart.items.length) {
-        toast({
-          title: "Cart Updated",
-          description: "Some items were removed or quantities adjusted due to stock changes",
-          variant: "destructive",
-        });
-      }
-    }
-  };
+  }, [fetchData, validateCartItems, cart.items.length]);
 
   // Cart functions
   const addToCart = (item: InventoryItem) => {
@@ -803,38 +910,63 @@ export default function Inventory() {
     }
 
     try {
-      // Process each item in cart
-      for (const cartItem of cart.items) {
-        // Create inventory transaction for stock out
-        const { error: transactionError } = await supabase
-          .from("inventory_transactions")
-          .insert({
-            item_id: cartItem.id,
-            transaction_type: 'stock_out',
-            quantity: cartItem.quantity,
-            unit_price: cartItem.unit_price,
-            total_amount: cartItem.unit_price * cartItem.quantity,
-            reason: `Sale to ${checkoutData.customerName}`,
-            reference_number: checkoutData.referenceNumber || `SALE-${Date.now()}`,
-            created_by: user?.id,
-          });
+      // Prepare cart items data for the database function
+      const cartItemsData = cart.items.map(item => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        unit_price: item.unit_price
+      }));
 
-        if (transactionError) throw transactionError;
+      console.log('=== CHECKOUT DEBUG INFO ===');
+      console.log('Cart items data:', cartItemsData);
+      console.log('Checkout data:', checkoutData);
+      console.log('User ID:', user?.id);
+      console.log('Number of items in cart:', cart.items.length);
 
-        // Update inventory stock
-        const { error: updateError } = await supabase
-          .from("inventory_items")
-          .update({ 
-            current_stock: cartItem.current_stock - cartItem.quantity 
-          })
-          .eq("id", cartItem.id);
+      // Use the proper process_cart_checkout function to create a unified transaction
+      const params: ProcessCartCheckoutParams = {
+        p_created_by: user?.id || '',
+        p_customer_name: checkoutData.customerName,
+        p_customer_phone: checkoutData.customerPhone || null,
+        p_items: cartItemsData,
+        p_payment_method: checkoutData.paymentMethod || 'cash',
+        p_reference_number: checkoutData.referenceNumber || null
+      };
 
-        if (updateError) throw updateError;
+      console.log('RPC Parameters:', params);
+
+      const { data, error } = await (supabase as unknown as { rpc: (fn: string, params: ProcessCartCheckoutParams) => Promise<{ data: ProcessCartCheckoutResult | null; error: unknown }> }).rpc('process_cart_checkout', params);
+
+      console.log('=== RPC RESPONSE ===');
+      console.log('RPC Response - Data:', data);
+      console.log('RPC Response - Error:', error);
+      console.log('Data success:', data?.success);
+      console.log('Data sale_id:', data?.sale_id);
+      console.log('Data total_amount:', data?.total_amount);
+      console.log('Data items_count:', data?.items_count);
+
+      if (error) {
+        console.error("Database function error:", error);
+        console.log("RPC function failed, this means the database function doesn't exist or has issues");
+        
+        toast({
+          title: "Database Function Error",
+          description: "The unified checkout function is not available. Please apply the database migration first.",
+          variant: "destructive",
+        });
+        
+        // Don't proceed with checkout if the function doesn't work
+        return;
+      }
+
+      if (!data || !data.success) {
+        throw new Error(data?.error || 'Checkout failed');
       }
 
       toast({
         title: "Sale Completed",
-        description: `Successfully sold ${cart.itemCount} items for ${formatCurrency(cart.total)}`,
+        description: `Successfully sold ${data.items_count} items for ${formatCurrency(data.total_amount)}`,
       });
 
       // Clear cart and close checkout
@@ -854,7 +986,7 @@ export default function Inventory() {
       console.error("Error during checkout:", error);
       toast({
         title: "Checkout Error",
-        description: "Failed to complete sale. Please try again.",
+        description: error.message || "Failed to complete sale. Please try again.",
         variant: "destructive",
       });
     }
@@ -959,11 +1091,21 @@ export default function Inventory() {
           </Button>
           <Button 
             variant="outline"
-            onClick={() => setIsTransactionDialogOpen(true)}
+            onClick={() => {
+              setTransactionData({
+                transaction_type: "stock_in",
+                quantity: "",
+                unit_price: "",
+                reason: "",
+                reference_number: "",
+                item_id: "",
+              });
+              setIsTransactionDialogOpen(true);
+            }}
             className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30"
           >
-            <BarChart3 className="mr-2 h-4 w-4" />
-            Record Transaction
+            <Package className="mr-2 h-4 w-4" />
+            Add Stock
           </Button>
           
           {/* Shopping Cart Button */}
@@ -1136,9 +1278,9 @@ export default function Inventory() {
                                 setSelectedItem(item);
                                 setIsTransactionDialogOpen(true);
                               }}
-                              className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20"
+                              className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20"
                             >
-                              <BarChart3 className="h-4 w-4" />
+                              <Package className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="ghost"
@@ -1292,22 +1434,40 @@ export default function Inventory() {
           <Card className="border-2 border-medium-gray/20 shadow-xl bg-gradient-to-br from-pure-white to-medium-gray/8">
             <CardHeader className="bg-gradient-to-r from-medium-gray/15 to-cream/15 border-b-2 border-medium-gray/30 shadow-md">
               <CardTitle className="text-medium-gray font-bold text-2xl flex items-center gap-3">
-                <BarChart3 className="h-6 w-6" />
-                Transaction History
+                <Receipt className="h-6 w-6" />
+                Sales Transactions
               </CardTitle>
               <CardDescription className="text-dark-gray font-semibold text-base">
-                View all inventory transactions and stock movements
+                View all sales transactions and customer purchases
               </CardDescription>
               <div className="flex items-center gap-4 mt-4">
                 <div className="bg-medium-gray/15 px-4 py-2 rounded-lg border-2 border-medium-gray/25">
-                  <span className="font-bold text-medium-gray">Total Transactions: {transactions.length}</span>
+                  <span className="font-bold text-medium-gray">Total Sales: {salesTransactions.length}</span>
                 </div>
                 <div className="bg-accent/15 px-4 py-2 rounded-lg border-2 border-accent/25">
-                  <span className="font-bold text-accent">Stock In: {transactions.filter(t => t.transaction_type === 'stock_in').length}</span>
+                  <span className="font-bold text-accent">Total Revenue: {formatCurrency(salesTransactions.reduce((sum, t) => sum + t.total_amount, 0))}</span>
                 </div>
                 <div className="bg-primary/15 px-4 py-2 rounded-lg border-2 border-primary/25">
-                  <span className="font-bold text-primary">Stock Out: {transactions.filter(t => t.transaction_type === 'stock_out').length}</span>
+                  <span className="font-bold text-primary">Items Sold: {salesTransactions.reduce((sum, t) => sum + t.items_count, 0)}</span>
                 </div>
+              </div>
+              
+              {/* Customer Search */}
+              <div className="mt-4">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-medium-gray" />
+                  <Input
+                    placeholder="Search by customer name..."
+                    value={customerSearchQuery}
+                    onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                    className="pl-10 border-2 border-medium-gray/30 focus:border-primary/50 bg-white/80"
+                  />
+                </div>
+                {customerSearchQuery && (
+                  <div className="mt-2 text-sm text-medium-gray">
+                    Showing {filteredSalesTransactions.length} of {salesTransactions.length} transactions
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent className="p-6">
@@ -1316,85 +1476,191 @@ export default function Inventory() {
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-medium-gray"></div>
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-gradient-to-r from-medium-gray/15 to-cream/15 hover:bg-gradient-to-r hover:from-medium-gray/25 hover:to-cream/25 border-b-2 border-medium-gray/30">
-                      <TableHead className="text-medium-gray font-bold text-base">Date</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Item</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Type</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Quantity</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Unit Price</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Total Amount</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base">Reason</TableHead>
-                      <TableHead className="text-medium-gray font-bold text-base text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {transactions.map((transaction) => (
-                      <TableRow key={transaction.id} className="hover:bg-medium-gray/5 border-b border-medium-gray/10 hover:border-b-medium-gray/20 transition-all">
-                        <TableCell>
-                          <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg border border-primary/20">
-                            <Calendar className="h-4 w-4 text-primary" />
-                            <span className="text-sm font-semibold text-dark-gray">{formatDate(transaction.created_at)}</span>
+                <div className="space-y-4">
+                  {filteredSalesTransactions.map((sale) => (
+                    <div key={sale.id} className="bg-white border-2 border-medium-gray/20 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden">
+                      {/* Sale Header */}
+                      <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-5 border-b-2 border-primary/20 shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <div className="bg-primary/25 p-3 rounded-xl shadow-sm">
+                              <Receipt className="h-6 w-6 text-primary" />
                           </div>
-                        </TableCell>
-                        <TableCell className="font-bold text-dark-gray text-base">{transaction.inventory_items.name}</TableCell>
-                        <TableCell>
-                          {getTransactionTypeBadge(transaction.transaction_type)}
-                        </TableCell>
-                        <TableCell className="font-bold text-dark-gray text-lg">{transaction.quantity}</TableCell>
-                        <TableCell>
-                          {transaction.unit_price ? (
-                            <div className="flex items-center gap-2 bg-accent/10 px-3 py-2 rounded-lg border border-accent/20">
-                              <DollarSign className="h-4 w-4 text-accent" />
-                              <span className="text-sm font-semibold text-dark-gray">{formatCurrency(transaction.unit_price)}</span>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-3">
+                                <h3 className="font-bold text-lg text-dark-gray">Sale #{sale.id.slice(-8).toUpperCase()}</h3>
+                                <div className="bg-primary/20 text-primary px-2 py-1 rounded-full text-xs font-semibold">
+                                  {sale.status}
+                            </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <User className="h-4 w-4 text-primary" />
+                                <span className="text-sm font-medium text-medium-gray">Customer:</span>
+                                <span className="text-lg font-bold text-primary bg-primary/10 px-3 py-1 rounded-lg border border-primary/20">
+                                  {sale.customer_name}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-3xl font-bold text-primary mb-1">{formatCurrency(sale.total_amount)}</div>
+                            <div className="text-sm text-medium-gray font-medium">{sale.items_count} items</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sale Details */}
+                      <div className="p-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-medium-gray" />
+                            <span className="text-sm font-medium text-dark-gray">{formatDate(sale.created_at)}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <CreditCard className="h-4 w-4 text-medium-gray" />
+                            <span className="text-sm font-medium text-dark-gray capitalize">{sale.payment_method.replace('_', ' ')}</span>
+                          </div>
+                          {sale.customer_phone && (
+                            <div className="flex items-center gap-2">
+                              <Users className="h-4 w-4 text-medium-gray" />
+                              <span className="text-sm font-medium text-dark-gray">{sale.customer_phone}</span>
+                            </div>
+                          )}
+                            </div>
+
+                        {/* Sale Items */}
+                        <div className="bg-medium-gray/5 rounded-lg p-3">
+                          <h4 className="font-semibold text-dark-gray mb-3 flex items-center gap-2">
+                            <Package className="h-4 w-4" />
+                            Items Purchased ({sale.sales_items?.length || 0})
+                          </h4>
+                          
+                          {sale.sales_items && sale.sales_items.length > 0 ? (
+                            <div className={
+                              sale.sales_items.length > 2 
+                                ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" 
+                                : "space-y-2"
+                            }>
+                              {sale.sales_items.map((item, index) => (
+                                <div 
+                                  key={index} 
+                                  className={`bg-white rounded-lg border border-medium-gray/20 transition-all duration-200 hover:shadow-md ${
+                                    sale.sales_items && sale.sales_items.length > 2 
+                                      ? "p-3" 
+                                      : "flex items-center justify-between p-2"
+                                  }`}
+                                >
+                                  {sale.sales_items && sale.sales_items.length > 2 ? (
+                                    // Grid layout for 3+ items
+                                    <div className="space-y-2">
+                                      <div className="flex items-start justify-between">
+                                        <h5 className="font-medium text-dark-gray text-sm leading-tight line-clamp-2">
+                                          {item.item_name}
+                                        </h5>
+                                        <div className="text-right ml-2 flex-shrink-0">
+                                          <div className="font-semibold text-primary text-sm">
+                                            {formatCurrency(item.total_price)}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      
+                                      <div className="flex items-center justify-between text-xs text-medium-gray">
+                                        <span className="bg-primary/10 text-primary px-2 py-1 rounded-full font-medium">
+                                          Qty: {item.quantity}
+                                        </span>
+                                        <span className="text-medium-gray">
+                                          {formatCurrency(item.unit_price)} each
+                                        </span>
+                                      </div>
+                                      
+                                      <div className="pt-1 border-t border-medium-gray/20">
+                                        <div className="flex items-center justify-between text-xs">
+                                          <span className="text-medium-gray">Subtotal:</span>
+                                          <span className="font-semibold text-dark-gray">
+                                            {formatCurrency(item.total_price)}
+                                          </span>
+                                        </div>
+                                      </div>
                             </div>
                           ) : (
-                            <span className="text-medium-gray">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {transaction.total_amount ? (
-                            <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg border border-primary/20">
-                              <DollarSign className="h-4 w-4 text-primary" />
-                              <span className="font-bold text-dark-gray text-base">{formatCurrency(transaction.total_amount)}</span>
+                                    // List layout for 1-2 items
+                                    <>
+                                      <div className="flex-1">
+                                        <span className="font-medium text-dark-gray">{item.item_name}</span>
+                                        <span className="text-sm text-medium-gray ml-2">x{item.quantity}</span>
+                                      </div>
+                                      <div className="text-right">
+                                        <span className="font-semibold text-primary">{formatCurrency(item.total_price)}</span>
+                                        <div className="text-xs text-medium-gray">{formatCurrency(item.unit_price)} each</div>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              ))}
                             </div>
                           ) : (
-                            <span className="text-medium-gray">-</span>
+                            <div className="text-center py-4 text-medium-gray">
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary mx-auto mb-2"></div>
+                              Loading items...
+                            </div>
                           )}
-                        </TableCell>
-                        <TableCell>
-                          {transaction.reason ? (
-                            <span className="text-sm text-medium-gray bg-light-gray/50 px-3 py-2 rounded-lg border border-light-gray/50 font-medium">{transaction.reason}</span>
-                          ) : (
-                            <span className="text-medium-gray">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
+                        </div>
+
+                        {/* Sale Actions */}
+                        <div className="flex items-center justify-between mt-4 pt-3 border-t border-medium-gray/20">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="outline" className="border-primary/30 text-primary">
+                              {sale.status}
+                            </Badge>
+                            {sale.reference_number && (
+                              <Badge variant="outline" className="border-accent/30 text-accent">
+                                Ref: {sale.reference_number}
+                              </Badge>
+                            )}
+                          </div>
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            onClick={() => openReceipt(transaction)}
+                            onClick={() => openSalesReceipt(sale)}
                             className="text-accent hover:text-accent/80 hover:bg-accent/15 border border-accent/20 hover:border-accent/30 transition-all duration-200"
                           >
-                            <Receipt className="h-4 w-4" />
+                            <Receipt className="h-4 w-4 mr-2" />
+                            View Receipt
                           </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    {transactions.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={8} className="text-center py-8 text-medium-gray">
-                          <div className="flex flex-col items-center gap-2">
-                            <BarChart3 className="h-12 w-12 text-light-gray" />
-                            <p>No transactions found</p>
-                            <p className="text-sm">Transactions will appear here once recorded</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {filteredSalesTransactions.length === 0 && (
+                    <div className="text-center py-12 text-medium-gray">
+                      <div className="flex flex-col items-center gap-4">
+                        <div className="bg-medium-gray/10 p-6 rounded-full">
+                          <Receipt className="h-12 w-12 text-light-gray" />
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
+                        <div>
+                          <p className="text-lg font-semibold">
+                            {customerSearchQuery ? 'No transactions found' : 'No sales transactions found'}
+                          </p>
+                          <p className="text-sm">
+                            {customerSearchQuery 
+                              ? `No transactions found for "${customerSearchQuery}"` 
+                              : 'Sales will appear here once customers make purchases'
+                            }
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          onClick={() => setIsCartOpen(true)}
+                          className="border-primary/30 text-primary hover:bg-primary/10"
+                        >
+                          <ShoppingCart className="h-4 w-4 mr-2" />
+                          Start a Sale
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </CardContent>
           </Card>
@@ -1588,26 +1854,31 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* Transaction Modal */}
+      {/* Add Stock Right Side Panel */}
       {isTransactionDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 flex">
           {/* Backdrop */}
           <div 
             className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
             onClick={() => setIsTransactionDialogOpen(false)}
           />
           
-          {/* Modal Content */}
-          <div className="relative bg-white rounded-lg shadow-2xl max-w-md w-full mx-4">
-            <form onSubmit={handleTransaction}>
-              {/* Modal Header */}
-              <div className="bg-gradient-to-r from-accent/15 to-cream/15 p-6 border-b-2 border-accent/20 rounded-t-lg">
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-2xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleTransaction} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-accent/15 to-primary/15 p-6 border-b-2 border-accent/20 shadow-lg">
                 <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="bg-accent/20 p-3 rounded-xl shadow-sm">
+                      <Package className="h-6 w-6 text-accent" />
+                    </div>
                   <div>
-                    <h2 className="text-xl font-bold text-accent">Stock Transaction</h2>
+                      <h2 className="text-2xl font-bold text-accent">Add Stock</h2>
                     <p className="text-dark-gray font-medium mt-1">
-                      Record stock movement for {selectedItem?.name}
+                        {selectedItem ? `Adding stock to: ${selectedItem.name}` : "Select an item to add stock"}
                     </p>
+                    </div>
                   </div>
                   <Button
                     type="button"
@@ -1620,74 +1891,190 @@ export default function Inventory() {
                   </Button>
                 </div>
               </div>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label>Transaction Type *</Label>
-                <Select value={transactionData.transaction_type} onValueChange={(value) => setTransactionData({ ...transactionData, transaction_type: value })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select transaction type" />
+
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="space-y-6">
+                  {/* Item Selection */}
+                  {!selectedItem && (
+                    <div className="space-y-3">
+                      <Label htmlFor="item-select" className="text-base font-semibold text-dark-gray flex items-center gap-2">
+                        <Package className="h-4 w-4" />
+                        Select Item to Add Stock
+                      </Label>
+                      <Select
+                        value={transactionData.item_id}
+                        onValueChange={(value) => setTransactionData({ ...transactionData, item_id: value })}
+                      >
+                        <SelectTrigger className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base">
+                          <SelectValue placeholder="Choose an item to add stock to" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="stock_in">Stock In</SelectItem>
-                    <SelectItem value="stock_out">Stock Out</SelectItem>
+                          {items.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              <div className="flex items-center justify-between w-full">
+                                <span>{item.name}</span>
+                                <span className="text-sm text-medium-gray ml-2">Stock: {item.current_stock}</span>
+                              </div>
+                            </SelectItem>
+                          ))}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="quantity">Quantity *</Label>
+                  )}
+
+                  {/* Selected Item Info */}
+                  {(selectedItem || (transactionData.item_id && items.find(item => item.id === transactionData.item_id))) && (
+                    <div className="bg-accent/5 border border-accent/20 rounded-lg p-4">
+                      <h3 className="font-semibold text-dark-gray mb-2">Selected Item</h3>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        {(() => {
+                          const displayItem = selectedItem || items.find(item => item.id === transactionData.item_id);
+                          return (
+                            <>
+                              <div>
+                                <span className="text-medium-gray">Name:</span>
+                                <span className="font-medium text-dark-gray ml-2">{displayItem?.name}</span>
+                              </div>
+                              <div>
+                                <span className="text-medium-gray">Current Stock:</span>
+                                <span className="font-medium text-accent ml-2">{displayItem?.current_stock}</span>
+                              </div>
+                              <div>
+                                <span className="text-medium-gray">Unit Price:</span>
+                                <span className="font-medium text-dark-gray ml-2">{formatCurrency(displayItem?.unit_price || 0)}</span>
+                              </div>
+                              <div>
+                                <span className="text-medium-gray">Supplier:</span>
+                                <span className="font-medium text-dark-gray ml-2">{displayItem?.supplier || 'N/A'}</span>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Stock Addition Form */}
+                  <div className="space-y-6">
+                    <h3 className="text-lg font-semibold text-dark-gray flex items-center gap-2">
+                      <TrendingUp className="h-5 w-5 text-accent" />
+                      Stock Addition Details
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-3">
+                        <Label htmlFor="quantity" className="text-base font-semibold text-dark-gray">
+                          Quantity to Add *
+                        </Label>
                 <Input
                   id="quantity"
                   type="number"
                   value={transactionData.quantity}
                   onChange={(e) => setTransactionData({ ...transactionData, quantity: e.target.value })}
+                          className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
+                          placeholder="Enter quantity"
+                          min="1"
                   required
                 />
+                        <p className="text-sm text-medium-gray">Enter the amount of stock to add</p>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="unit_price">Unit Price</Label>
+
+                      <div className="space-y-3">
+                        <Label htmlFor="unit_price" className="text-base font-semibold text-dark-gray">
+                          Unit Price (Optional)
+                        </Label>
                 <Input
                   id="unit_price"
                   type="number"
                   step="0.01"
                   value={transactionData.unit_price}
                   onChange={(e) => setTransactionData({ ...transactionData, unit_price: e.target.value })}
+                          className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
+                          placeholder="Enter unit price"
+                          min="0"
                 />
+                        <p className="text-sm text-medium-gray">Cost per unit (for tracking purposes)</p>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="reason">Reason</Label>
+                    </div>
+
+                    <div className="space-y-3">
+                      <Label htmlFor="reason" className="text-base font-semibold text-dark-gray">
+                        Reason for Adding Stock *
+                      </Label>
                 <Input
                   id="reason"
                   value={transactionData.reason}
                   onChange={(e) => setTransactionData({ ...transactionData, reason: e.target.value })}
-                  placeholder="e.g., Purchase, Sale, Damaged"
+                        className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
+                        placeholder="e.g., New shipment received, Restock, etc."
+                        required
                 />
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="reference_number">Reference Number</Label>
+
+                    <div className="space-y-3">
+                      <Label htmlFor="reference_number" className="text-base font-semibold text-dark-gray">
+                        Reference Number (Optional)
+                      </Label>
                 <Input
                   id="reference_number"
                   value={transactionData.reference_number}
                   onChange={(e) => setTransactionData({ ...transactionData, reference_number: e.target.value })}
-                  placeholder="Invoice/Receipt number"
+                        className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
+                        placeholder="e.g., PO-12345, Invoice-789, etc."
                 />
               </div>
             </div>
-              {/* Modal Footer */}
-              <div className="bg-gradient-to-r from-accent/10 to-cream/10 p-6 border-t-2 border-accent/20 rounded-b-lg">
-                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
+
+                  {/* Summary */}
+                  {parseInt(transactionData.quantity) > 0 && (
+                    <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
+                      <h4 className="font-semibold text-dark-gray mb-3">Stock Addition Summary</h4>
+                      <div className="space-y-2 text-sm">
+                        {(() => {
+                          const displayItem = selectedItem || items.find(item => item.id === transactionData.item_id);
+                          return (
+                            <>
+                              <div className="flex justify-between">
+                                <span className="text-medium-gray">Current Stock:</span>
+                                <span className="font-medium">{displayItem?.current_stock || 'N/A'}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-medium-gray">Adding:</span>
+                                <span className="font-medium text-accent">+{transactionData.quantity}</span>
+                              </div>
+                              <div className="flex justify-between border-t border-primary/20 pt-2">
+                                <span className="font-semibold text-dark-gray">New Stock Total:</span>
+                                <span className="font-bold text-primary">
+                                  {(displayItem?.current_stock || 0) + parseInt(transactionData.quantity || '0')}
+                                </span>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="border-t border-accent/20 p-6 bg-gradient-to-r from-accent/5 to-primary/5">
+                <div className="flex gap-4">
+                  <Button 
+                    type="submit" 
+                    className="bg-accent hover:bg-accent/90 text-white flex-1 h-12 text-base font-semibold"
+                  >
+                    <Package className="mr-2 h-5 w-5" />
+                    Add Stock
+                  </Button>
                   <Button 
                     type="button" 
                     variant="outline" 
                     onClick={() => setIsTransactionDialogOpen(false)} 
-                    className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30 w-full sm:w-auto"
+                    className="border-2 border-accent/20 text-accent hover:bg-accent/10 hover:border-accent/30 h-12 px-8"
                   >
                     Cancel
-                  </Button>
-                  <Button 
-                    type="submit" 
-                    className="bg-accent hover:bg-accent/90 text-accent-foreground font-semibold w-full sm:w-auto shadow-lg hover:shadow-xl transition-all duration-200"
-                  >
-                    Record Transaction
                   </Button>
                 </div>
               </div>
@@ -1701,6 +2088,14 @@ export default function Inventory() {
         isOpen={isReceiptOpen}
         onClose={() => setIsReceiptOpen(false)}
         transaction={selectedTransaction}
+      />
+
+      {/* Sales Receipt Dialog */}
+      <SalesReceiptDialog
+        isOpen={isSalesReceiptOpen}
+        onClose={() => setIsSalesReceiptOpen(false)}
+        transaction={selectedTransaction}
+        salesTransaction={selectedSalesTransaction}
       />
 
       {/* Shopping Cart Sidebar */}

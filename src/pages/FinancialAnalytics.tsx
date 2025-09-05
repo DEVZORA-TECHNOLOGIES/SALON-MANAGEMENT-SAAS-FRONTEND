@@ -10,7 +10,9 @@ import {
   Eye,
   EyeOff,
   PieChart as PieChartIcon,
-  Activity
+  Activity,
+  ClipboardList,
+  Receipt
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,6 +26,8 @@ import { formatCurrency } from '@/lib/utils';
 interface FinancialOverview {
   totalRevenue: number;
   totalExpenses: number;
+  totalServiceExpenses: number;
+  totalGeneralExpenses: number;
   netProfit: number;
   profitMargin: number;
   totalCustomers: number;
@@ -57,6 +61,8 @@ export default function FinancialAnalytics() {
   const [overview, setOverview] = useState<FinancialOverview>({
     totalRevenue: 0,
     totalExpenses: 0,
+    totalServiceExpenses: 0,
+    totalGeneralExpenses: 0,
     netProfit: 0,
     profitMargin: 0,
     totalCustomers: 0,
@@ -107,14 +113,23 @@ export default function FinancialAnalytics() {
 
       if (servicesError) throw servicesError;
 
-      // Fetch expenses data
-      const { data: expenses, error: expensesError } = await supabase
+      // Fetch service expenses data
+      const { data: serviceExpenses, error: serviceExpensesError } = await (supabase as any)
         .from('service_expenses')
         .select('amount, category')
         .gte('expense_date', startOfMonth.toISOString())
         .lte('expense_date', endOfMonth.toISOString());
 
-      if (expensesError) throw expensesError;
+      if (serviceExpensesError) throw serviceExpensesError;
+
+      // Fetch general expenses data
+      const { data: generalExpenses, error: generalExpensesError } = await (supabase as any)
+        .from('expenses')
+        .select('amount, category')
+        .gte('expense_date', startOfMonth.toISOString())
+        .lte('expense_date', endOfMonth.toISOString());
+
+      if (generalExpensesError) throw generalExpensesError;
 
       // Fetch customers data
       const { data: customers, error: customersError } = await supabase
@@ -125,7 +140,9 @@ export default function FinancialAnalytics() {
 
       // Calculate overview metrics
       const totalRevenue = services?.reduce((sum, service) => sum + (service.service_price || 0), 0) || 0;
-      const totalExpenses = expenses?.reduce((sum, expense) => sum + (expense.amount || 0), 0) || 0;
+      const totalServiceExpenses = serviceExpenses?.reduce((sum, expense) => sum + (expense.amount || 0), 0) || 0;
+      const totalGeneralExpenses = generalExpenses?.reduce((sum, expense) => sum + (expense.amount || 0), 0) || 0;
+      const totalExpenses = totalServiceExpenses + totalGeneralExpenses;
       const netProfit = totalRevenue - totalExpenses;
       const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
       const totalServices = services?.length || 0;
@@ -135,6 +152,8 @@ export default function FinancialAnalytics() {
       setOverview({
         totalRevenue,
         totalExpenses,
+        totalServiceExpenses,
+        totalGeneralExpenses,
         netProfit,
         profitMargin,
         totalCustomers,
@@ -176,7 +195,7 @@ export default function FinancialAnalytics() {
           .lte('date_time', endOfMonth.toISOString())
           .eq('status', 'completed');
 
-        const { data: expenses } = await supabase
+        const { data: expenses } = await (supabase as any)
           .from('service_expenses')
           .select('amount')
           .gte('expense_date', startOfMonth.toISOString())
@@ -252,7 +271,7 @@ export default function FinancialAnalytics() {
 
   const fetchExpenseBreakdown = async () => {
     try {
-      const { data: expenses } = await supabase
+      const { data: expenses } = await (supabase as any)
         .from('service_expenses')
         .select('amount, category');
 
@@ -537,7 +556,33 @@ export default function FinancialAnalytics() {
               </CardContent>
             </Card>
 
-            <Card className="border-2 border-primary/10 shadow-lg">
+            <Card className="border-2 border-orange-200 shadow-lg">
+              <CardContent className="p-6">
+                <div className="text-center">
+                  <div className="h-16 w-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <ClipboardList className="h-8 w-8 text-orange-600" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-dark-gray mb-2">Service Expenses</h3>
+                  <p className="text-3xl font-bold text-orange-600">{formatCurrencyValue(overview.totalServiceExpenses)}</p>
+                  <p className="text-sm text-medium-gray mt-1">Direct service costs</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 border-red-200 shadow-lg">
+              <CardContent className="p-6">
+                <div className="text-center">
+                  <div className="h-16 w-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Receipt className="h-8 w-8 text-red-600" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-dark-gray mb-2">General Expenses</h3>
+                  <p className="text-3xl font-bold text-red-600">{formatCurrencyValue(overview.totalGeneralExpenses)}</p>
+                  <p className="text-sm text-medium-gray mt-1">Business operations</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2 border-medium-gray/20 shadow-lg">
               <CardContent className="p-6">
                 <div className="text-center">
                   <div className="h-16 w-16 bg-medium-gray/20 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -545,6 +590,7 @@ export default function FinancialAnalytics() {
                   </div>
                   <h3 className="text-lg font-semibold text-dark-gray mb-2">Total Expenses</h3>
                   <p className="text-3xl font-bold text-medium-gray">{formatCurrencyValue(overview.totalExpenses)}</p>
+                  <p className="text-sm text-medium-gray mt-1">All business costs</p>
                 </div>
               </CardContent>
             </Card>

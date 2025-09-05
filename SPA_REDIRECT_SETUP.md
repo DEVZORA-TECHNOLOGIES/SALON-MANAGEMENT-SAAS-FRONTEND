@@ -99,3 +99,4 @@ If redirects don't work:
 5. Clear browser cache
 
 The redirects are now configured for all major hosting platforms!
+

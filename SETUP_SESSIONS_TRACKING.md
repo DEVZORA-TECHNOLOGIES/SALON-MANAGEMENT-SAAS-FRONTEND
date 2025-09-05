@@ -85,3 +85,4 @@ After running both SQL scripts:
 3. **Test session updates** - Mark some sessions as completed or missed to verify the functionality
 
 The sessions tracking feature is now fully functional and will help you monitor customer attendance and service completion rates!
+

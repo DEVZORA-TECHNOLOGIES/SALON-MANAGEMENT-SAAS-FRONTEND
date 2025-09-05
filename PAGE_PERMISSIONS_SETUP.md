@@ -170,3 +170,4 @@ After running the script, you should see:
 - **Administration**: Easy-to-use interface for managing permissions
 
 The page permissions system is now fully functional and ready to use!
+

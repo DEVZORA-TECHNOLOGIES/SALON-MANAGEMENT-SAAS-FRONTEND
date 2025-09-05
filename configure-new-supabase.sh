@@ -24,3 +24,4 @@ echo "   - Project ID: iqresezwfcmldzaqzuhz"
 echo "   - Dashboard: https://supabase.com/dashboard/project/iqresezwfcmldzaqzuhz"
 echo ""
 echo "🎉 Ready to set up your database!"
+

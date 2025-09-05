@@ -174,3 +174,4 @@ const adminItems = [
 - **Administration**: Easy to manage user access through admin interface
 
 The dynamic navigation system is now fully functional and provides a seamless user experience where users only see what they can access!
+

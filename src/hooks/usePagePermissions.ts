@@ -47,7 +47,7 @@ export function usePagePermissions(profile: Profile | null) {
   }, [profile]);
 
   const isDefaultUserPage = (pageKey: string): boolean => {
-    const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts'];
+    const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts', 'expenses'];
     return defaultUserPages.includes(pageKey);
   };
 
@@ -72,7 +72,7 @@ export function usePagePermissions(profile: Profile | null) {
         const fallbackPermissions: Record<string, boolean> = {};
         const allPages = [
           'dashboard', 'services', 'periodic-services', 'customers', 'workers',
-          'inventory', 'alerts', 'admin-management', 'worker-payroll',
+          'inventory', 'alerts', 'expenses', 'admin-management', 'worker-payroll',
           'financial-analytics', 'settings'
         ];
         
@@ -95,7 +95,7 @@ export function usePagePermissions(profile: Profile | null) {
       const fallbackPermissions: Record<string, boolean> = {};
       const allPages = [
         'dashboard', 'services', 'periodic-services', 'customers', 'workers',
-        'inventory', 'alerts', 'admin-management', 'worker-payroll',
+        'inventory', 'alerts', 'expenses', 'admin-management', 'worker-payroll',
         'financial-analytics', 'settings'
       ];
       
@@ -138,3 +138,4 @@ export function usePagePermissions(profile: Profile | null) {
     loadAllPermissions
   };
 }
+

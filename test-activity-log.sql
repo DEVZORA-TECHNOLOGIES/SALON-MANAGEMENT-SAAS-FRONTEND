@@ -86,3 +86,4 @@ SELECT
     THEN '✅ Activity log system is working correctly'
     ELSE '❌ Activity log system has issues'
   END as final_status;
+

@@ -68,3 +68,4 @@ BEGIN
     RAISE NOTICE 'which references the inventory_items table.';
     RAISE NOTICE '=====================================================';
 END $$;
+

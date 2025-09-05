@@ -14,6 +14,7 @@ import {
   DollarSign,
   BarChart3,
   Repeat,
+  Receipt,
 } from "lucide-react";
 import {
   Sidebar,
@@ -41,6 +42,7 @@ const allMenuItems = [
   { title: "Customers", url: "/customers", icon: Users, pageKey: "customers", adminOnly: false },
   { title: "Workers", url: "/workers", icon: UserCheck, pageKey: "workers", adminOnly: true },
   { title: "Inventory", url: "/inventory", icon: Package, pageKey: "inventory", adminOnly: false },
+  { title: "Expenses", url: "/expenses", icon: Receipt, pageKey: "expenses", adminOnly: false },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle, pageKey: "alerts", adminOnly: false },
 ];
 

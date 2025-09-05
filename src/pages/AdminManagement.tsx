@@ -34,6 +34,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { formatCurrency } from '@/lib/utils';
 import { PagePermissionsManager } from '@/components/admin/PagePermissionsManager';
 import { PermissionTestPanel } from '@/components/admin/PermissionTestPanel';
+import { ActivityManager } from '@/components/admin/ActivityManager';
 
 interface UserProfile {
   id: string;
@@ -42,7 +43,8 @@ interface UserProfile {
   full_name: string;
   role: 'admin' | 'user';
   created_at: string;
-  is_active: boolean;
+  updated_at: string;
+  is_active?: boolean;
   last_login?: string;
 }
 
@@ -54,13 +56,6 @@ interface SystemStats {
   recentActivity: number;
 }
 
-interface RecentActivity {
-  id: string;
-  type: 'user_login' | 'service_created' | 'user_created' | 'system_update';
-  description: string;
-  timestamp: string;
-  user_email?: string;
-}
 
 export default function AdminManagement() {
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -71,7 +66,6 @@ export default function AdminManagement() {
     totalRevenue: 0,
     recentActivity: 0
   });
-  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,22 +75,6 @@ export default function AdminManagement() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  // Function to log admin activities
-  const logActivity = async (activityType: string, description: string, entityType?: string, entityId?: string, metadata?: any) => {
-    try {
-      await supabase.rpc('log_activity', {
-        p_user_id: user?.id,
-        p_activity_type: activityType,
-        p_description: description,
-        p_entity_type: entityType,
-        p_entity_id: entityId,
-        p_metadata: metadata
-      });
-    } catch (error) {
-      console.warn('Failed to log activity:', error);
-      // Don't throw error - activity logging is not critical
-    }
-  };
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -110,8 +88,8 @@ export default function AdminManagement() {
       // Ensure all users have is_active field (default to true if missing)
       const usersWithDefaults = (data || []).map(user => ({
         ...user,
-        is_active: user.is_active !== undefined ? user.is_active : true,
-        last_login: user.last_login || null
+        is_active: (user as any).is_active !== undefined ? (user as any).is_active : true,
+        last_login: (user as any).last_login || null
       }));
       
       setUsers(usersWithDefaults);
@@ -166,97 +144,12 @@ export default function AdminManagement() {
     }
   }, []);
 
-  const fetchRecentActivity = useCallback(async () => {
-    try {
-      // Try to fetch real activity data from the activity_log table
-      const { data, error } = await supabase
-        .from('activity_log')
-        .select(`
-          id,
-          activity_type,
-          description,
-          entity_type,
-          entity_id,
-          metadata,
-          created_at,
-          user_id
-        `)
-        .order('created_at', { ascending: false })
-        .limit(20);
-
-      if (error) {
-        console.warn('Activity log table error, using fallback data:', error);
-        console.warn('Error details:', {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code
-        });
-        // Fallback to mock data if activity_log table doesn't exist
-        const mockActivity: RecentActivity[] = [
-          {
-            id: '1',
-            type: 'user_login',
-            description: 'User logged in successfully',
-            timestamp: new Date().toISOString(),
-            user_email: user?.email
-          },
-          {
-            id: '2',
-            type: 'service_created',
-            description: 'New service appointment created',
-            timestamp: new Date(Date.now() - 3600000).toISOString()
-          },
-          {
-            id: '3',
-            type: 'user_created',
-            description: 'New user registered',
-            timestamp: new Date(Date.now() - 7200000).toISOString()
-          }
-        ];
-        setRecentActivity(mockActivity);
-        return;
-      }
-
-      // Get user emails for activities that have user_id
-      const userIds = [...new Set((data || []).map(activity => activity.user_id).filter(Boolean))];
-      let userEmails: Record<string, string> = {};
-      
-      if (userIds.length > 0) {
-        const { data: profiles } = await supabase
-          .from('profiles')
-          .select('user_id, email')
-          .in('user_id', userIds);
-        
-        userEmails = (profiles || []).reduce((acc, profile) => {
-          acc[profile.user_id] = profile.email;
-          return acc;
-        }, {} as Record<string, string>);
-      }
-
-      // Transform real data to match our interface
-      const realActivity: RecentActivity[] = (data || []).map(activity => ({
-        id: activity.id,
-        type: activity.activity_type as 'user_login' | 'service_created' | 'user_created' | 'system_update',
-        description: activity.description,
-        timestamp: activity.created_at,
-        user_email: activity.user_id ? (userEmails[activity.user_id] || 'Unknown User') : 'System'
-      }));
-
-      setRecentActivity(realActivity);
-      console.log('✅ Successfully fetched real activity data:', realActivity.length, 'activities');
-    } catch (error) {
-      console.error('Error fetching recent activity:', error);
-      // Fallback to empty array on error
-      setRecentActivity([]);
-    }
-  }, [user]);
 
   const handleUserStatusToggle = async (userId: string, currentStatus: boolean) => {
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({ is_active: !currentStatus })
+        .update({ is_active: !currentStatus } as any)
         .eq('id', userId);
 
       if (error) {
@@ -268,20 +161,6 @@ export default function AdminManagement() {
         user.id === userId ? { ...user, is_active: !currentStatus } : user
       ));
 
-      // Log the activity
-      const targetUser = users.find(u => u.id === userId);
-      await logActivity(
-        'admin_action',
-        `User ${!currentStatus ? 'activated' : 'deactivated'}: ${targetUser?.email}`,
-        'user',
-        userId,
-        { 
-          action: !currentStatus ? 'activate' : 'deactivate',
-          target_user: targetUser?.email,
-          previous_status: currentStatus,
-          new_status: !currentStatus
-        }
-      );
 
       toast({
         title: "Success",
@@ -320,20 +199,6 @@ export default function AdminManagement() {
         user.id === userId ? { ...user, role: newRole } : user
       ));
 
-      // Log the activity
-      const targetUser = users.find(u => u.id === userId);
-      await logActivity(
-        'admin_action',
-        `User role changed to ${newRole}: ${targetUser?.email}`,
-        'user',
-        userId,
-        { 
-          action: 'role_change',
-          target_user: targetUser?.email,
-          previous_role: targetUser?.role,
-          new_role: newRole
-        }
-      );
 
       toast({
         title: "Success",
@@ -354,14 +219,13 @@ export default function AdminManagement() {
       setIsLoading(true);
       await Promise.all([
         fetchUsers(),
-        fetchSystemStats(),
-        fetchRecentActivity()
+        fetchSystemStats()
       ]);
       setIsLoading(false);
     };
 
     loadData();
-  }, [fetchUsers, fetchSystemStats, fetchRecentActivity]);
+  }, [fetchUsers, fetchSystemStats]);
 
   const filteredUsers = users.filter(user => {
     const matchesSearch = user.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -384,15 +248,6 @@ export default function AdminManagement() {
     });
   };
 
-  const getActivityIcon = (type: string) => {
-    switch (type) {
-      case 'user_login': return <UserCheck className="h-4 w-4 text-success" />;
-      case 'service_created': return <Scissors className="h-4 w-4 text-accent" />;
-      case 'user_created': return <Users className="h-4 w-4 text-primary" />;
-      case 'system_update': return <Settings className="h-4 w-4 text-medium-gray" />;
-      default: return <Clock className="h-4 w-4 text-medium-gray" />;
-    }
-  };
 
   if (isLoading) {
     return (
@@ -422,7 +277,6 @@ export default function AdminManagement() {
             onClick={() => {
               fetchUsers();
               fetchSystemStats();
-              fetchRecentActivity();
             }}
             variant="outline"
             className="border-2 border-primary/20 text-primary hover:bg-primary/10"
@@ -741,37 +595,7 @@ export default function AdminManagement() {
 
         {/* Activity Tab */}
         <TabsContent value="activity" className="space-y-6">
-          <Card className="border-2 border-primary/10 shadow-lg">
-            <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
-              <CardTitle className="text-primary font-bold">Recent Activity</CardTitle>
-              <CardDescription className="text-dark-gray">
-                Monitor system activity and user actions
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="space-y-4">
-                {recentActivity.map((activity) => (
-                  <div key={activity.id} className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors">
-                    <div className="h-10 w-10 bg-primary/20 rounded-full flex items-center justify-center">
-                      {getActivityIcon(activity.type)}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-dark-gray">{activity.description}</p>
-                      <p className="text-sm text-medium-gray">
-                        {activity.user_email && `by ${activity.user_email} • `}
-                        {formatDate(activity.timestamp)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-                {recentActivity.length === 0 && (
-                  <div className="text-center py-8 text-medium-gray">
-                    No recent activity to display
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          <ActivityManager />
         </TabsContent>
       </Tabs>
     </div>
