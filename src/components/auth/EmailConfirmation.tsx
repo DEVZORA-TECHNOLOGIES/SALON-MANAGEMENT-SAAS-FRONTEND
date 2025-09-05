@@ -90,8 +90,7 @@ export function EmailConfirmation() {
             <div className="space-y-3">
               <Button 
                 onClick={handleSignIn} 
-                className="w-full"
-                className="bg-primary border-primary hover:bg-primary/90"
+                className="w-full bg-primary border-primary hover:bg-primary/90"
               >
                 Go to Sign In
               </Button>
