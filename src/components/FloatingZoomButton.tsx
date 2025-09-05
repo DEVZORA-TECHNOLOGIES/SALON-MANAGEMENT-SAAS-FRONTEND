@@ -70,15 +70,15 @@ export default function FloatingZoomButton({
       const scaledWidth = window.innerWidth * (zoom / 100);
       const scaledHeight = window.innerHeight * (zoom / 100);
       
-      // Adjust body and html to prevent white spaces
+      // Adjust body and html to prevent white spaces while preserving scrolling
       body.style.width = `${scaledWidth}px`;
       body.style.height = `${scaledHeight}px`;
-      body.style.overflow = 'hidden';
+      body.style.overflow = 'auto'; // Allow scrolling instead of hidden
       body.classList.add('zoomed');
       
       html.style.width = `${scaledWidth}px`;
       html.style.height = `${scaledHeight}px`;
-      html.style.overflow = 'hidden';
+      html.style.overflow = 'auto'; // Allow scrolling instead of hidden
       html.classList.add('zoomed');
       
       // Ensure the viewport is properly sized
@@ -103,6 +103,12 @@ export default function FloatingZoomButton({
       html.style.height = '';
       html.style.overflow = '';
       html.classList.remove('zoomed');
+      
+      // Restore viewport meta tag
+      const viewport = document.querySelector('meta[name="viewport"]');
+      if (viewport) {
+        viewport.setAttribute('content', 'width=device-width, initial-scale=1.0, user-scalable=yes');
+      }
     };
   }, [zoom]);
 
@@ -123,9 +129,11 @@ export default function FloatingZoomButton({
         
         body.style.width = `${scaledWidth}px`;
         body.style.height = `${scaledHeight}px`;
+        body.style.overflow = 'auto';
         
         html.style.width = `${scaledWidth}px`;
         html.style.height = `${scaledHeight}px`;
+        html.style.overflow = 'auto';
       }
     };
 

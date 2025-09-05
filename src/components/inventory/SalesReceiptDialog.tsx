@@ -44,8 +44,8 @@ interface InventoryTransaction {
     name: string;
     unit_price: number;
     supplier: string | null;
-    current_stock: number;
-    category_id: string | null;
+  current_stock: number;
+  category_id: string | null;
   };
 }
 
@@ -190,7 +190,7 @@ export function SalesReceiptDialog({ isOpen, onClose, transaction, salesTransact
                 {getTransactionTypeLabel(transaction?.transaction_type || 'sale')}
               </span>
             </div>
-
+            
             {/* Items Section */}
             {isSalesTransaction && salesTransaction?.sales_items ? (
               <div className="space-y-2">

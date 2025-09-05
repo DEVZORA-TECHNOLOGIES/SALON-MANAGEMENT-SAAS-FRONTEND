@@ -14,17 +14,23 @@
   transform-origin: top left !important;
 }
 
-/* Prevent white spaces during zoom */
+/* Prevent white spaces during zoom while allowing scrolling */
 body.zoomed {
-  overflow: hidden;
+  overflow: auto;
   width: 100vw;
   height: 100vh;
 }
 
 html.zoomed {
-  overflow: hidden;
+  overflow: auto;
   width: 100vw;
   height: 100vh;
+}
+
+/* Ensure main content area can scroll properly when zoomed */
+.zoomed main {
+  overflow-y: auto !important;
+  height: calc(100vh - 3.5rem) !important; /* Account for header height */
 }
 
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
