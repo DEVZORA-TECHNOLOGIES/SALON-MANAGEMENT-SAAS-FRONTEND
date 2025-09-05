@@ -4,12 +4,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoginForm } from "./LoginForm";
 import { SignUpForm } from "./SignUpForm";
 import { Badge } from "@/components/ui/badge";
-import { CheckCircle, Zap, Shield, Star, Mail, Phone, MapPin } from "lucide-react";
+import { CheckCircle, Zap, Shield, Star, Mail, Phone, MapPin, Scissors, Package, Award } from "lucide-react";
 import lifeCareLogo from "@/assets/life-care-logo.png";
-import hairShowcase from "@/assets/hair_shocase.jpg";
-import salonProducts from "@/assets/saloon_products.jpg";
 import rightColumnBg from "@/assets/right_column_bg.jpg";
-import saloon_award from "@/assets/saloon_award.jpg";
 
 export function AuthPage() {
   const [activeTab, setActiveTab] = useState("login");
@@ -113,45 +110,33 @@ export function AuthPage() {
               </p>
             </div>
 
-            {/* Salon Showcase Gallery - Now 3 cards including the award */}
+            {/* Salon Features - Icon-based showcase */}
             <div className="grid grid-cols-3 gap-4 mb-8">
-              {/* Hair Showcase */}
+              {/* Professional Services */}
               <div className="bg-gradient-to-br from-primary/30 to-accent/20 rounded-2xl p-6 border border-primary/40 backdrop-blur-sm hover:border-primary/60 transition-all duration-300">
-                <div className="w-full h-40 rounded-xl mb-4 overflow-hidden shadow-lg">
-                  <img 
-                    src={hairShowcase} 
-                    alt="Professional Hair Styling" 
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-full h-40 rounded-xl mb-4 flex items-center justify-center bg-primary/20">
+                  <Scissors className="w-16 h-16 text-accent" />
                 </div>
-                <h3 className="text-pure-white font-semibold text-center text-lg">Professional Hair Styling</h3>
+                <h3 className="text-pure-white font-semibold text-center text-lg">Professional Services</h3>
                 <p className="text-light-gray text-sm text-center">Expert techniques & stunning results</p>
               </div>
 
-              {/* Salon Products */}
+              {/* Inventory Management */}
               <div className="bg-gradient-to-br from-accent/30 to-cream/20 rounded-2xl p-6 border border-accent/40 backdrop-blur-sm hover:border-accent/60 transition-all duration-300">
-                <div className="w-full h-40 rounded-xl mb-4 overflow-hidden shadow-lg">
-                  <img 
-                    src={salonProducts} 
-                    alt="Premium Salon Products" 
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-full h-40 rounded-xl mb-4 flex items-center justify-center bg-accent/20">
+                  <Package className="w-16 h-16 text-cream" />
                 </div>
-                <h3 className="text-pure-white font-semibold text-center text-lg">Premium Products</h3>
-                <p className="text-light-gray text-sm text-center">High-quality beauty essentials</p>
+                <h3 className="text-pure-white font-semibold text-center text-lg">Smart Inventory</h3>
+                <p className="text-light-gray text-sm text-center">Track products & supplies efficiently</p>
               </div>
 
-              {/* Salon Award */}
+              {/* Customer Management */}
               <div className="bg-gradient-to-br from-cream/30 to-light-cream/20 rounded-2xl p-6 border border-cream/40 backdrop-blur-sm hover:border-cream/60 transition-all duration-300">
-                <div className="w-full h-40 rounded-xl mb-4 overflow-hidden shadow-lg">
-                  <img 
-                    src={saloon_award} 
-                    alt="Salon Excellence Award" 
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-full h-40 rounded-xl mb-4 flex items-center justify-center bg-cream/20">
+                  <Star className="w-16 h-16 text-light-gray" />
                 </div>
-                <h3 className="text-pure-white font-semibold text-center text-lg">Excellence Award</h3>
-                <p className="text-light-gray text-sm text-center">Recognized for outstanding service</p>
+                <h3 className="text-pure-white font-semibold text-center text-lg">Customer Care</h3>
+                <p className="text-light-gray text-sm text-center">Build lasting relationships</p>
               </div>
             </div>
 
