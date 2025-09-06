@@ -100,3 +100,4 @@ If redirects don't work:
 
 The redirects are now configured for all major hosting platforms!
 
+

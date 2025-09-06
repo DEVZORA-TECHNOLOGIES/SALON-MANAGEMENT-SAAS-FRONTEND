@@ -84,3 +84,4 @@ Common expense categories you might use:
 - Users can only see and manage their own expenses
 - Expenses are automatically linked to the user who created them
 
+

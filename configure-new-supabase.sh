@@ -25,3 +25,4 @@ echo "   - Dashboard: https://supabase.com/dashboard/project/iqresezwfcmldzaqzuh
 echo ""
 echo "🎉 Ready to set up your database!"
 
+

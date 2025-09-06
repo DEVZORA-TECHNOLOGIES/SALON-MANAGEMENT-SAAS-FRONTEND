@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, Package, Calendar, DollarSign, Hash } from "lucide-react";
-import lifeCareLogo from "@/assets/life-care-logo.jpg";
+import lifeCareLogo from "@/assets/life-care-logo-2.png";
 import { formatCurrency } from "@/lib/utils";
 
 interface InventoryItem {
@@ -79,37 +79,37 @@ export function InventoryReceiptDialog({ isOpen, onClose, transaction }: Invento
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader className="text-center space-y-2">
           <img 
             src={lifeCareLogo} 
             alt="Life Care" 
-            className="mx-auto h-24 w-auto object-contain"
+            className="mx-auto h-20 w-auto object-contain"
           />
-          <DialogTitle className="text-2xl font-bold text-center text-gray-800">Inventory Transaction Receipt</DialogTitle>
+          <DialogTitle className="text-xl md:text-2xl font-bold text-center text-gray-800">Inventory Transaction Receipt</DialogTitle>
         </DialogHeader>
         
         <div className="space-y-4 print:text-black">
           <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold text-primary tracking-wide">LIFE CARE</h2>
+            <h2 className="text-xl md:text-2xl font-bold text-primary tracking-wide">LIFE CARE</h2>
             <p className="text-sm text-muted-foreground font-medium">To reach your goal</p>
           </div>
           
           <div className="border-t border-b py-4 space-y-3">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
               <span className="font-medium flex items-center gap-2">
                 <Package className="h-4 w-4" />
                 Item:
               </span>
-              <span className="font-semibold">{transaction.inventory_items.name}</span>
+              <span className="font-semibold text-right sm:text-left break-words">{transaction.inventory_items.name}</span>
             </div>
             
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
               <span className="font-medium flex items-center gap-2">
                 {getTransactionTypeIcon(transaction.transaction_type)}
                 Type:
               </span>
-              <span className={`font-semibold ${
+              <span className={`font-semibold text-right sm:text-left ${
                 transaction.transaction_type === 'stock_in' ? 'text-green-600' : 
                 transaction.transaction_type === 'stock_out' ? 'text-red-600' : 'text-blue-600'
               }`}>
@@ -117,60 +117,60 @@ export function InventoryReceiptDialog({ isOpen, onClose, transaction }: Invento
               </span>
             </div>
             
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
               <span className="font-medium flex items-center gap-2">
                 <Hash className="h-4 w-4" />
                 Quantity:
               </span>
-              <span className="font-semibold">{transaction.quantity}</span>
+              <span className="font-semibold text-right sm:text-left">{transaction.quantity}</span>
             </div>
             
             {transaction.unit_price && (
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
                 <span className="font-medium flex items-center gap-2">
                   <DollarSign className="h-4 w-4" />
                   Unit Price:
                 </span>
-                <span className="font-semibold">{formatCurrency(transaction.unit_price)}</span>
+                <span className="font-semibold text-right sm:text-left">{formatCurrency(transaction.unit_price)}</span>
               </div>
             )}
             
             {transaction.total_amount && (
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
                 <span className="font-medium flex items-center gap-2">
                   <DollarSign className="h-4 w-4" />
                   Total Amount:
                 </span>
-                <span className="font-semibold text-lg">{formatCurrency(transaction.total_amount)}</span>
+                <span className="font-semibold text-lg text-right sm:text-left">{formatCurrency(transaction.total_amount)}</span>
               </div>
             )}
             
             {transaction.reason && (
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
                 <span className="font-medium">Reason:</span>
-                <span className="text-sm bg-gray-100 px-2 py-1 rounded">{transaction.reason}</span>
+                <span className="text-sm bg-gray-100 px-2 py-1 rounded text-right sm:text-left break-words">{transaction.reason}</span>
               </div>
             )}
             
             {transaction.reference_number && (
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
                 <span className="font-medium">Reference:</span>
-                <span className="font-mono text-sm">{transaction.reference_number}</span>
+                <span className="font-mono text-sm text-right sm:text-left break-all">{transaction.reference_number}</span>
               </div>
             )}
             
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0">
               <span className="font-medium flex items-center gap-2">
                 <Calendar className="h-4 w-4" />
                 Date:
               </span>
-              <span className="text-sm">{formatDate(transaction.created_at)}</span>
+              <span className="text-sm text-right sm:text-left">{formatDate(transaction.created_at)}</span>
             </div>
           </div>
           
           {transaction.inventory_items.supplier && (
             <div className="text-center py-2 bg-gray-50 rounded-lg">
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-gray-600 break-words">
                 <span className="font-medium">Supplier:</span> {transaction.inventory_items.supplier}
               </p>
             </div>
@@ -183,7 +183,7 @@ export function InventoryReceiptDialog({ isOpen, onClose, transaction }: Invento
         </div>
         
         <div className="flex justify-center pt-4 print:hidden">
-          <Button onClick={handlePrint} className="bg-blue-600 hover:bg-blue-700">
+          <Button onClick={handlePrint} className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto">
             <Printer className="mr-2 h-4 w-4" />
             Print Receipt
           </Button>

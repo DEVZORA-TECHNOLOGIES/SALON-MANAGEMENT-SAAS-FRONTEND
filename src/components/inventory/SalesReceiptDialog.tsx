@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, Package, Calendar, DollarSign, Hash, User, CreditCard, Phone } from "lucide-react";
-import lifeCareLogo from "@/assets/life-care-logo.jpg";
+import lifeCareLogo from "@/assets/life-care-logo-2.png";
 import { formatCurrency } from "@/lib/utils";
 
 interface SalesItem {

@@ -86,3 +86,4 @@ After running both SQL scripts:
 
 The sessions tracking feature is now fully functional and will help you monitor customer attendance and service completion rates!
 
+

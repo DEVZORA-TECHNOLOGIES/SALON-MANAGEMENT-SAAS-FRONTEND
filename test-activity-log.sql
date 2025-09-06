@@ -87,3 +87,4 @@ SELECT
     ELSE '❌ Activity log system has issues'
   END as final_status;
 
+

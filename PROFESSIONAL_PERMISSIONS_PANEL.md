@@ -162,3 +162,4 @@ The manage permissions dialog has been redesigned as a professional, organized, 
 
 The professional permissions panel provides a modern, intuitive, and efficient way to manage user page permissions with a focus on user experience and visual design!
 
+

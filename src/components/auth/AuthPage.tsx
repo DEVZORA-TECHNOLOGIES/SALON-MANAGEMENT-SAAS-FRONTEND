@@ -5,7 +5,7 @@ import { LoginForm } from "./LoginForm";
 import { SignUpForm } from "./SignUpForm";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle, Zap, Shield, Star, Mail, Phone, MapPin, Scissors, Package, Award } from "lucide-react";
-import lifeCareLogo from "@/assets/life-care-logo.png";
+import lifeCareLogo from "@/assets/life-care-logo-2.png";
 import rightColumnBg from "@/assets/right_column_bg.jpg";
 
 export function AuthPage() {

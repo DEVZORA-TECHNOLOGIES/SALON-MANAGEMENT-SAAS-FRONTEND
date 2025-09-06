@@ -285,6 +285,8 @@ export default function Inventory() {
 
   const fetchData = useCallback(async () => {
     try {
+      console.log("🔄 Fetching inventory data...");
+      
       const [itemsResponse, categoriesResponse, transactionsResponse, salesResponse] = await Promise.all([
         supabase.from("inventory_items").select("*").order("created_at", { ascending: false }),
         supabase.from("inventory_categories").select("*").order("name"),
@@ -298,17 +300,38 @@ export default function Inventory() {
         `).order("created_at", { ascending: false }).limit(100)
       ]);
 
-      if (itemsResponse.error) throw itemsResponse.error;
-      if (categoriesResponse.error) throw categoriesResponse.error;
-      if (transactionsResponse.error) throw transactionsResponse.error;
-      if (salesResponse.error) throw salesResponse.error;
+      // Debug logging
+      console.log("📊 Data fetch results:");
+      console.log("Items:", itemsResponse.data?.length || 0, "items");
+      console.log("Categories:", categoriesResponse.data?.length || 0, "categories");
+      console.log("Transactions:", transactionsResponse.data?.length || 0, "transactions");
+      console.log("Sales:", salesResponse.data?.length || 0, "sales");
+
+      if (itemsResponse.error) {
+        console.error("❌ Items error:", itemsResponse.error);
+        throw itemsResponse.error;
+      }
+      if (categoriesResponse.error) {
+        console.error("❌ Categories error:", categoriesResponse.error);
+        throw categoriesResponse.error;
+      }
+      if (transactionsResponse.error) {
+        console.error("❌ Transactions error:", transactionsResponse.error);
+        throw transactionsResponse.error;
+      }
+      if (salesResponse.error) {
+        console.error("❌ Sales error:", salesResponse.error);
+        throw salesResponse.error;
+      }
 
       setItems(itemsResponse.data || []);
       setCategories(categoriesResponse.data || []);
       setTransactions(transactionsResponse.data || []);
       setSalesTransactions(salesResponse.data || []);
+      
+      console.log("✅ Data loaded successfully");
     } catch (error) {
-      console.error("Error fetching data:", error);
+      console.error("❌ Error fetching data:", error);
       toast({
         title: "Error",
         description: "Failed to load inventory data",

@@ -61,3 +61,4 @@ SELECT
 FROM inventory_transactions it
 WHERE it.reason LIKE 'Sale to Test Unified Checkout%'
 ORDER BY it.created_at;
+

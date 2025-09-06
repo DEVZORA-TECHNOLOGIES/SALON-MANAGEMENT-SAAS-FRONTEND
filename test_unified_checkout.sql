@@ -51,3 +51,4 @@ FROM sales_items si
 JOIN sales_transactions st ON si.sale_id = st.id
 WHERE st.customer_name = 'Test Multi-Item Customer'
 ORDER BY si.created_at;
+

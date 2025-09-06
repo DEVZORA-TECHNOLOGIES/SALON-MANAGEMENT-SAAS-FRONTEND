@@ -80,3 +80,4 @@ If issues persist, check:
 3. Console errors in the browser
 4. Database logs in Supabase
 
+
