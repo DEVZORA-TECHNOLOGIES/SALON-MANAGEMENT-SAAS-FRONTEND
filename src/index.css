@@ -2,35 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Zoom functionality styles */
-.zoom-container {
-  transform-origin: top left;
-  transition: transform 0.2s ease-in-out;
+/* Responsive design utilities */
+.container {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0 1rem;
 }
 
-/* Ensure zoom button is not affected by parent zoom */
-.zoom-button {
-  transform: scale(1) !important;
-  transform-origin: top left !important;
+@media (max-width: 768px) {
+  .container {
+    padding: 0 0.5rem;
+  }
 }
 
-/* Prevent white spaces during zoom while allowing scrolling */
-body.zoomed {
-  overflow: auto;
-  width: 100vw;
-  height: 100vh;
-}
-
-html.zoomed {
-  overflow: auto;
-  width: 100vw;
-  height: 100vh;
-}
-
-/* Ensure main content area can scroll properly when zoomed */
-.zoomed main {
-  overflow-y: auto !important;
-  height: calc(100vh - 3.5rem) !important; /* Account for header height */
+/* Ensure proper scrolling on all devices */
+html, body {
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 

@@ -141,7 +141,6 @@ export default function PeriodicServices() {
             phone
           )
         `)
-        .eq('created_by', user.id)
         .order('created_at', { ascending: false });
 
       if (servicesError) throw servicesError;
@@ -150,7 +149,6 @@ export default function PeriodicServices() {
       const { data: customersData, error: customersError } = await supabase
         .from('customers')
         .select('id, name, email, phone')
-        .eq('created_by', user.id)
         .order('name');
 
       if (customersError) throw customersError;
@@ -159,7 +157,6 @@ export default function PeriodicServices() {
       const { data: sessionsData, error: sessionsError } = await supabase
         .from('sessions' as any)
         .select('*')
-        .eq('created_by', user.id)
         .order('scheduled_date', { ascending: true });
 
       if (sessionsError) {
@@ -167,6 +164,10 @@ export default function PeriodicServices() {
         // Don't throw error for sessions, just log warning
       }
 
+      console.log('Fetched services:', services);
+      console.log('Fetched customers:', customersData);
+      console.log('Services with customer data:', services?.map(s => ({ id: s.id, customer_id: s.customer_id, customer_name: s.customer?.name })));
+      
       setPeriodicServices((services as unknown as PeriodicService[]) || []);
       setCustomers(customersData || []);
       setSessions((sessionsData as ServiceSession[]) || []);
@@ -1215,6 +1216,15 @@ export default function PeriodicServices() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button onClick={() => playSound('success')} variant="outline" className="text-green-600 border-green-300 hover:bg-green-50">
+            Test Success Sound
+          </Button>
+          <Button onClick={() => playSound('delete')} variant="outline" className="text-red-600 border-red-300 hover:bg-red-50">
+            Test Delete Sound
+          </Button>
+          <Button onClick={() => updateCountdowns()} variant="outline" className="text-blue-600 border-blue-300 hover:bg-blue-50">
+            Update Countdowns
+          </Button>
           <Button 
             onClick={() => openDialog()} 
             className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
@@ -1469,10 +1479,14 @@ export default function PeriodicServices() {
                                   className="font-medium text-primary hover:text-primary/80 hover:underline transition-colors duration-150 text-left"
                                   title="View sessions for this customer"
                                 >
-                                  {service.customer?.name}
+                                  {service.customer?.name || 
+                                   customers.find(c => c.id === service.customer_id)?.name || 
+                                   'Unknown Customer'}
                                 </button>
-                                {service.customer?.phone && (
-                                  <p className="text-xs text-medium-gray">{service.customer.phone}</p>
+                                {(service.customer?.phone || customers.find(c => c.id === service.customer_id)?.phone) && (
+                                  <p className="text-xs text-medium-gray">
+                                    {service.customer?.phone || customers.find(c => c.id === service.customer_id)?.phone}
+                                  </p>
                                 )}
                               </div>
                             </div>
@@ -1720,10 +1734,7 @@ export default function PeriodicServices() {
                                 {service.frequency === 'custom' 
                                   ? `Every ${service.custom_frequency_days} days`
                                   : service.frequency.charAt(0).toUpperCase() + service.frequency.slice(1)
-                                } • {(() => {
-                                  const serviceSessions = sessions.filter(s => s.periodic_service_id === service.id);
-                                  return serviceSessions.length > 0 ? serviceSessions.length : service.total_sessions;
-                                })()} total sessions
+                                } • {service.total_sessions} total sessions
                               </CardDescription>
                             </div>
                             <div className="flex gap-2">

@@ -25,7 +25,6 @@ import { PageAccessControl } from "@/components/ui/PageAccessControl";
 import WorkerPayroll from "./pages/WorkerPayroll";
 import FinancialAnalytics from "./pages/FinancialAnalytics";
 import Expenses from "./pages/Expenses";
-import FloatingZoomButton from "./components/FloatingZoomButton";
 
 const queryClient = new QueryClient();
 
@@ -76,7 +75,6 @@ function AppContent() {
   return (
     <AccessControl profile={profile}>
       <AppLayout>
-        <FloatingZoomButton />
         <Routes>
           {/* All routes with page-level access control */}
           <Route path="/" element={
