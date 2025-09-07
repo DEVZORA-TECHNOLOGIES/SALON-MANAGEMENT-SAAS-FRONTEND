@@ -42,3 +42,5 @@ echo ""
 echo "🎉 Setup template ready for your new client!"
 
 
+
+

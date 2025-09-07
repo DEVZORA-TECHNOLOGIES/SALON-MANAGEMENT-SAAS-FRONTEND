@@ -49,3 +49,5 @@ SELECT
         ELSE 'FAIL - Cannot see transactions'
     END as result
 FROM public.inventory_transactions;
+
+

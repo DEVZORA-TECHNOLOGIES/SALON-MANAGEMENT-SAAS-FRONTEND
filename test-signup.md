@@ -81,3 +81,5 @@ If issues persist, check:
 4. Database logs in Supabase
 
 
+
+

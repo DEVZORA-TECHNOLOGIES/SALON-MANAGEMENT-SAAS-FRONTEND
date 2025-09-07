@@ -81,3 +81,5 @@ SELECT
     THEN '✅ Data is visible - Fix appears to be working'
     ELSE '❌ No data visible - Fix may not be working'
   END as result;
+
+

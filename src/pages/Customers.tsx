@@ -497,24 +497,24 @@ export default function Customers() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-6 bg-gradient-to-r from-cream to-light-cream p-2 border-2 border-cream/50 shadow-lg rounded-lg">
+        <TabsList className="flex w-full bg-gradient-to-r from-cream to-light-cream p-2 border-2 border-cream/50 shadow-lg rounded-lg overflow-x-auto">
           <TabsTrigger 
             value="customers" 
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent whitespace-nowrap flex-shrink-0"
           >
             <User className="mr-2 h-4 w-4" />
             <span className="font-semibold">All Customers</span>
           </TabsTrigger>
           <TabsTrigger 
             value="frequent" 
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent whitespace-nowrap flex-shrink-0"
           >
             <TrendingUp className="mr-2 h-4 w-4" />
             <span className="font-semibold">Frequent</span>
           </TabsTrigger>
           <TabsTrigger 
             value="vip" 
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent whitespace-nowrap flex-shrink-0"
           >
             <Crown className="mr-2 h-4 w-4" />
             <span className="font-semibold">VIP</span>
@@ -522,39 +522,39 @@ export default function Customers() {
           <TabsTrigger 
             value="history" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50 whitespace-nowrap flex-shrink-0 min-w-fit"
           >
             <History className="mr-2 h-4 w-4" />
             <span className="font-semibold">History</span>
             {selectedCustomer && (
-              <span className="ml-1 text-xs">
-                ({selectedCustomer.name})
+              <span className="ml-1 text-xs max-w-[120px] truncate" title={selectedCustomer.name}>
+                ({selectedCustomer.name.length > 15 ? selectedCustomer.name.substring(0, 15) + '...' : selectedCustomer.name})
               </span>
             )}
           </TabsTrigger>
           <TabsTrigger 
             value="products" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50 whitespace-nowrap flex-shrink-0 min-w-fit"
           >
             <Scissors className="mr-2 h-4 w-4" />
             <span className="font-semibold">Products</span>
             {selectedCustomer && (
-              <span className="ml-1 text-xs">
-                ({selectedCustomer.name})
+              <span className="ml-1 text-xs max-w-[120px] truncate" title={selectedCustomer.name}>
+                ({selectedCustomer.name.length > 15 ? selectedCustomer.name.substring(0, 15) + '...' : selectedCustomer.name})
               </span>
             )}
           </TabsTrigger>
           <TabsTrigger 
             value="spending" 
             disabled={!selectedCustomer}
-            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50"
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent disabled:opacity-50 whitespace-nowrap flex-shrink-0"
           >
             <BarChart3 className="mr-2 h-4 w-4" />
             <span className="font-semibold">Spending</span>
             {selectedCustomer && (
-              <span className="ml-1 text-xs">
-                ({selectedCustomer.name})
+              <span className="ml-1 text-xs max-w-[120px] truncate" title={selectedCustomer.name}>
+                ({selectedCustomer.name.length > 15 ? selectedCustomer.name.substring(0, 15) + '...' : selectedCustomer.name})
               </span>
             )}
           </TabsTrigger>

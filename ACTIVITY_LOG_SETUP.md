@@ -88,3 +88,5 @@ Check that the `log_activity` function exists and has proper permissions.
 The activity tab will now show real, live data from your system!
 
 
+
+

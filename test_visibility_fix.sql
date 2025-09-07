@@ -57,3 +57,5 @@ SELECT
 FROM pg_policies 
 WHERE tablename IN ('inventory_transactions', 'inventory_items', 'inventory_categories')
 ORDER BY tablename, policyname;
+
+

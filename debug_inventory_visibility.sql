@@ -48,3 +48,5 @@ FROM public.inventory_transactions t
 JOIN public.inventory_items i ON t.item_id = i.id
 ORDER BY t.created_at DESC
 LIMIT 10;
+
+
