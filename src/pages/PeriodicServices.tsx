@@ -164,9 +164,6 @@ export default function PeriodicServices() {
         // Don't throw error for sessions, just log warning
       }
 
-      console.log('Fetched services:', services);
-      console.log('Fetched customers:', customersData);
-      console.log('Services with customer data:', services?.map(s => ({ id: s.id, customer_id: s.customer_id, customer_name: s.customer?.name })));
       
       setPeriodicServices((services as unknown as PeriodicService[]) || []);
       setCustomers(customersData || []);
@@ -386,17 +383,13 @@ export default function PeriodicServices() {
 
   // Handle number input changes (allows empty values)
   const handleNumberInputChange = (field: keyof PeriodicServiceFormData, value: string) => {
-    console.log(`Number input change - Field: ${field}, Value: "${value}"`);
     const numericValue = value === '' ? 0 : parseFloat(value) || 0;
-    console.log(`Parsed numeric value: ${numericValue}`);
     handleInputChange(field, numericValue);
   };
 
   // Handle integer input changes (allows empty values)
   const handleIntegerInputChange = (field: keyof PeriodicServiceFormData, value: string) => {
-    console.log(`Integer input change - Field: ${field}, Value: "${value}"`);
     const intValue = value === '' ? 0 : parseInt(value) || 0;
-    console.log(`Parsed integer value: ${intValue}`);
     handleInputChange(field, intValue);
   };
 
@@ -407,9 +400,6 @@ export default function PeriodicServices() {
 
     setIsSubmitting(true);
     try {
-      console.log('Form submission started with data:', formData);
-      console.log('Is new customer:', isNewCustomer);
-      console.log('New customer data:', newCustomerData);
       
       // Validate required fields
       if (!formData.service_name || !formData.service_category || !formData.start_date || !formData.service_price || formData.service_price <= 0 || !formData.duration_value || formData.duration_value <= 0 || !formData.frequency_per_period || formData.frequency_per_period <= 0) {
@@ -852,7 +842,6 @@ export default function PeriodicServices() {
     }, 1000);
     
     setCountdownInterval(interval);
-    console.log('Countdown timer started');
   };
 
   // Stop countdown timer
@@ -860,7 +849,6 @@ export default function PeriodicServices() {
     if (countdownInterval) {
       clearInterval(countdownInterval);
       setCountdownInterval(null);
-      console.log('Countdown timer stopped');
     }
   };
 
@@ -891,7 +879,6 @@ export default function PeriodicServices() {
     }, 3000);
     
     setAlertSoundInterval(interval);
-    console.log('Alert bell started');
   };
 
   // Stop alert bell sound loop
@@ -899,7 +886,6 @@ export default function PeriodicServices() {
     if (alertSoundInterval) {
       clearInterval(alertSoundInterval);
       setAlertSoundInterval(null);
-      console.log('Alert bell stopped');
     }
   };
 
@@ -966,7 +952,6 @@ export default function PeriodicServices() {
         soundFile = '/assets/sounds/deleting-sound.wav';
       }
       
-      console.log(`Attempting to play sound: ${soundFile}`); // Debug log
       
       // Create new audio element each time to ensure fresh start
       const audio = new Audio();
@@ -976,25 +961,19 @@ export default function PeriodicServices() {
       audio.currentTime = 0; // Force start from beginning
       
       // Add event listeners for debugging
-      audio.addEventListener('loadstart', () => console.log('Sound loading started'));
-      audio.addEventListener('canplay', () => console.log('Sound can play'));
-      audio.addEventListener('canplaythrough', () => console.log('Sound can play through'));
       audio.addEventListener('error', (e) => console.error('Sound error:', e));
-      audio.addEventListener('ended', () => console.log('Sound ended'));
       
       // Set up automatic stop after 2 seconds (shorter duration)
       const stopTimer = setTimeout(() => {
         if (!audio.paused) {
           audio.pause();
           audio.currentTime = 0;
-          console.log('Sound stopped after 2 seconds');
         }
       }, 2000);
       
       // Clear timer when sound ends naturally
       audio.addEventListener('ended', () => {
         clearTimeout(stopTimer);
-        console.log('Sound ended naturally');
       });
       
       // Force load and play from start
@@ -1006,7 +985,6 @@ export default function PeriodicServices() {
       
       if (playPromise !== undefined) {
         playPromise.then(() => {
-          console.log(`${soundType} sound played successfully from start`);
         }).catch(error => {
           console.warn(`Could not play ${soundType} sound:`, error);
           clearTimeout(stopTimer); // Clear timer if play fails
@@ -1024,7 +1002,6 @@ export default function PeriodicServices() {
               if (!audio2.paused) {
                 audio2.pause();
                 audio2.currentTime = 0;
-                console.log('Fallback sound stopped after 2 seconds');
               }
             }, 2000);
           } catch (fallbackError) {
@@ -1139,12 +1116,25 @@ export default function PeriodicServices() {
     try {
       const newStatus = service.status === 'active' ? 'paused' : 'active';
       
-      const { error } = await supabase
+      console.log('Updating service status:', {
+        serviceId: service.id,
+        currentStatus: service.status,
+        newStatus: newStatus,
+        serviceName: service.service_name
+      });
+      
+      const { data, error } = await supabase
         .from('periodic_services' as any)
         .update({ status: newStatus })
-        .eq('id', service.id);
+        .eq('id', service.id)
+        .select();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase error:', error);
+        throw error;
+      }
+
+      console.log('Update successful:', data);
 
       toast({
         title: "Success",
@@ -1156,7 +1146,7 @@ export default function PeriodicServices() {
       console.error('Error updating service status:', error);
       toast({
         title: "Error",
-        description: "Failed to update service status",
+        description: `Failed to update service status: ${error.message || 'Unknown error'}`,
         variant: "destructive",
       });
     }
@@ -1215,53 +1205,15 @@ export default function PeriodicServices() {
             Manage recurring services with automatic scheduling and reminders
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => playSound('success')} variant="outline" className="text-green-600 border-green-300 hover:bg-green-50">
-            Test Success Sound
-          </Button>
-          <Button onClick={() => playSound('delete')} variant="outline" className="text-red-600 border-red-300 hover:bg-red-50">
-            Test Delete Sound
-          </Button>
-          <Button onClick={() => updateCountdowns()} variant="outline" className="text-blue-600 border-blue-300 hover:bg-blue-50">
-            Update Countdowns
-          </Button>
-          <Button 
-            onClick={() => openDialog()} 
-            className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Periodic Service
-          </Button>
-        </div>
+        <Button 
+          onClick={() => openDialog()} 
+          className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Add Periodic Service
+        </Button>
       </div>
 
-      {/* Debug Countdown Info */}
-      <Card className="bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-blue-700">Countdown Status</p>
-              <p className="text-xs text-blue-600">
-                Current Time: {new Date().toLocaleTimeString()} | 
-                Active Countdowns: {Object.keys(countdowns).length} | 
-                Timer Running: {countdownInterval ? 'Yes' : 'No'}
-              </p>
-            </div>
-            <div className="text-right">
-              {Object.keys(countdowns).map(serviceId => {
-                const countdown = countdowns[serviceId];
-                return (
-                  <div key={serviceId} className="text-xs">
-                    <span className={countdown.isActive ? 'text-red-600 font-bold' : 'text-blue-600'}>
-                      {countdown.timeLeft}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
