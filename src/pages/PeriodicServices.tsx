@@ -12,6 +12,10 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency } from "@/lib/utils";
+import { AppointmentCalendar } from "@/components/calendar/AppointmentCalendar";
+import { TimeSlotSelector } from "@/components/calendar/TimeSlotSelector";
+import { StaffSelector } from "@/components/calendar/StaffSelector";
+import { detectConflicts, formatConflictMessage } from "@/utils/conflictDetection";
 
 interface ServiceSession {
   id: string;
@@ -43,11 +47,23 @@ interface PeriodicService {
   notes: string | null;
   created_at: string;
   created_by: string;
+  // New appointment scheduling fields
+  service_duration_minutes?: number;
+  appointment_time?: string;
+  appointment_datetime?: string;
+  assigned_staff_id?: string;
+  is_conflict?: boolean;
+  conflict_reason?: string;
   customer?: {
     id: string;
     name: string;
     email: string | null;
     phone: string | null;
+  };
+  assigned_staff?: {
+    id: string;
+    name: string;
+    role: string;
   };
   sessions?: ServiceSession[];
 }
@@ -68,6 +84,10 @@ interface PeriodicServiceFormData {
   duration_type: 'weeks' | 'months';
   duration_value: number;
   frequency_per_period: number; // How many times per week/month
+  // New appointment scheduling fields
+  service_duration_minutes: number;
+  appointment_time: string;
+  assigned_staff_id: string;
 }
 
 interface Customer {
@@ -94,6 +114,9 @@ export default function PeriodicServices() {
   const [dueSessions, setDueSessions] = useState<any[]>([]);
   const [countdowns, setCountdowns] = useState<{[key: string]: {timeLeft: string, isActive: boolean}}>({});
   const [countdownInterval, setCountdownInterval] = useState<NodeJS.Timeout | null>(null);
+  const [workers, setWorkers] = useState<any[]>([]);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [conflictInfo, setConflictInfo] = useState<any>(null);
   const [formData, setFormData] = useState<PeriodicServiceFormData>({
     customer_id: "",
     service_name: "",
@@ -110,6 +133,10 @@ export default function PeriodicServices() {
     duration_type: 'weeks',
     duration_value: 4,
     frequency_per_period: 1,
+    // New appointment scheduling fields
+    service_duration_minutes: 60,
+    appointment_time: "10:00",
+    assigned_staff_id: "",
   });
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   const [isNewCustomer, setIsNewCustomer] = useState(false);
@@ -129,7 +156,7 @@ export default function PeriodicServices() {
     try {
       setIsLoading(true);
 
-      // Fetch periodic services with customer data
+      // Fetch periodic services with customer and staff data
       const { data: services, error: servicesError } = await supabase
         .from('periodic_services' as any)
         .select(`
@@ -139,6 +166,11 @@ export default function PeriodicServices() {
             name,
             email,
             phone
+          ),
+          assigned_staff:workers (
+            id,
+            name,
+            role
           )
         `)
         .order('created_at', { ascending: false });
@@ -152,6 +184,17 @@ export default function PeriodicServices() {
         .order('name');
 
       if (customersError) throw customersError;
+
+      // Fetch workers
+      const { data: workersData, error: workersError } = await supabase
+        .from('workers')
+        .select('id, name, role')
+        .order('name');
+
+      if (workersError) {
+        console.warn('Workers table not found or error fetching workers:', workersError);
+        // Don't throw error for workers, just log warning
+      }
 
       // Fetch sessions
       const { data: sessionsData, error: sessionsError } = await supabase
@@ -167,7 +210,12 @@ export default function PeriodicServices() {
       
       setPeriodicServices((services as unknown as PeriodicService[]) || []);
       setCustomers(customersData || []);
+      setWorkers(workersData || []);
       setSessions((sessionsData as ServiceSession[]) || []);
+      
+      // Debug logging
+      console.log('Fetched workers:', workersData);
+      console.log('Workers count:', workersData?.length || 0);
     } catch (error) {
       console.error('Error fetching data:', error);
       
@@ -393,6 +441,37 @@ export default function PeriodicServices() {
     handleInputChange(field, intValue);
   };
 
+  // Check for conflicts before saving
+  const checkForConflicts = (formData: PeriodicServiceFormData) => {
+    if (!formData.start_date || !formData.appointment_time || !formData.service_duration_minutes) {
+      return null;
+    }
+
+    const appointmentDateTime = new Date(`${formData.start_date}T${formData.appointment_time}`);
+    
+    const newAppointment = {
+      id: editingService?.id || 'new',
+      appointment_datetime: appointmentDateTime.toISOString(),
+      service_duration_minutes: formData.service_duration_minutes,
+      assigned_staff_id: formData.assigned_staff_id === "none" ? undefined : formData.assigned_staff_id || undefined,
+      customer_id: formData.customer_id,
+      service_name: formData.service_name
+    };
+
+    const existingAppointments = periodicServices
+      .filter(service => service.appointment_datetime)
+      .map(service => ({
+        id: service.id,
+        appointment_datetime: service.appointment_datetime!,
+        service_duration_minutes: service.service_duration_minutes || 60,
+        assigned_staff_id: service.assigned_staff_id,
+        customer_id: service.customer_id,
+        service_name: service.service_name
+      }));
+
+    return detectConflicts(newAppointment, existingAppointments);
+  };
+
   // Handle form submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -400,6 +479,19 @@ export default function PeriodicServices() {
 
     setIsSubmitting(true);
     try {
+      
+      // Check for conflicts
+      const conflicts = checkForConflicts(formData);
+      if (conflicts?.hasConflict) {
+        setConflictInfo(conflicts);
+        toast({
+          title: "Conflict Detected",
+          description: formatConflictMessage(conflicts),
+          variant: "destructive",
+        });
+        setIsSubmitting(false);
+        return;
+      }
       
       // Validate required fields
       if (!formData.service_name || !formData.service_category || !formData.start_date || !formData.service_price || formData.service_price <= 0 || !formData.duration_value || formData.duration_value <= 0 || !formData.frequency_per_period || formData.frequency_per_period <= 0) {
@@ -490,6 +582,11 @@ export default function PeriodicServices() {
         formData.custom_frequency_days
       );
 
+      // Calculate appointment datetime
+      const appointmentDateTime = formData.start_date && formData.appointment_time 
+        ? new Date(`${formData.start_date}T${formData.appointment_time}`).toISOString()
+        : null;
+
       const serviceData = {
         ...formData,
         customer_id: customerId,
@@ -497,16 +594,36 @@ export default function PeriodicServices() {
         completed_sessions: editingService ? editingService.completed_sessions : 0,
         status: editingService ? editingService.status : 'active',
         created_by: user.id,
+        // New appointment scheduling fields
+        service_duration_minutes: formData.service_duration_minutes,
+        appointment_time: formData.appointment_time,
+        appointment_datetime: appointmentDateTime,
+        assigned_staff_id: formData.assigned_staff_id === "none" ? null : formData.assigned_staff_id || null,
+        is_conflict: false,
+        conflict_reason: null,
       };
+      
+      // Debug logging
+      console.log('Form data before save:', formData);
+      console.log('Service data being saved:', serviceData);
+      console.log('Assigned staff ID:', formData.assigned_staff_id);
+      console.log('Final assigned_staff_id:', serviceData.assigned_staff_id);
 
       if (editingService) {
+        console.log('Updating service with ID:', editingService.id);
+        console.log('Update data:', serviceData);
+        
         const { error } = await supabase
           .from('periodic_services' as any)
           .update(serviceData)
           .eq('id', editingService.id);
 
-        if (error) throw error;
+        if (error) {
+          console.error('Update error:', error);
+          throw error;
+        }
 
+        console.log('Service updated successfully');
         toast({
           title: "Success",
           description: "Periodic service updated successfully",
@@ -563,15 +680,25 @@ export default function PeriodicServices() {
       duration_type: 'weeks',
       duration_value: 4,
       frequency_per_period: 1,
+      // New appointment scheduling fields
+      service_duration_minutes: 60,
+      appointment_time: "10:00",
+      assigned_staff_id: "none",
     });
     setCustomerSearchQuery("");
     setIsNewCustomer(false);
     setNewCustomerData({ name: "", email: "", phone: "" });
+    setConflictInfo(null);
   };
 
   // Open dialog for editing
   const openDialog = (service?: PeriodicService) => {
     if (service) {
+      console.log('Opening dialog for service:', service);
+      console.log('Service appointment_time:', service.appointment_time);
+      console.log('Service service_duration_minutes:', service.service_duration_minutes);
+      console.log('Service assigned_staff_id:', service.assigned_staff_id);
+      
       setEditingService(service);
       setFormData({
         customer_id: service.customer_id,
@@ -589,6 +716,10 @@ export default function PeriodicServices() {
         duration_type: 'weeks', // Default, will be calculated
         duration_value: 4, // Default, will be calculated
         frequency_per_period: 1, // Default, will be calculated
+        // New appointment scheduling fields
+        service_duration_minutes: service.service_duration_minutes || 60,
+        appointment_time: service.appointment_time || "10:00",
+        assigned_staff_id: service.assigned_staff_id || "none",
       });
       setCustomerSearchQuery(service.customer?.name || "");
     } else {
@@ -1205,13 +1336,29 @@ export default function PeriodicServices() {
             Manage recurring services with automatic scheduling and reminders
           </p>
         </div>
-        <Button 
-          onClick={() => openDialog()} 
-          className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Periodic Service
-        </Button>
+        <div className="flex gap-3">
+          <Button 
+            onClick={() => setShowCalendar(!showCalendar)} 
+            variant={showCalendar ? "default" : "outline"}
+            className={`
+              shadow-lg transition-all duration-200
+              ${showCalendar 
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white border-0' 
+                : 'bg-white border-2 border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300'
+              }
+            `}
+          >
+            <Calendar className="h-4 w-4 mr-2" />
+            {showCalendar ? 'Hide Calendar' : 'Show Calendar'}
+          </Button>
+          <Button 
+            onClick={() => openDialog()} 
+            className="bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary text-primary-foreground shadow-lg border-0 transition-all duration-200"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add Periodic Service
+          </Button>
+        </div>
       </div>
 
 
@@ -1276,6 +1423,24 @@ export default function PeriodicServices() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Calendar View */}
+      {showCalendar && (
+        <AppointmentCalendar
+          services={periodicServices}
+          onServiceClick={(service) => {
+            setEditingService(service);
+            setIsDialogOpen(true);
+          }}
+          onDateClick={(date) => {
+            setFormData(prev => ({
+              ...prev,
+              start_date: date.toISOString().split('T')[0]
+            }));
+            setIsDialogOpen(true);
+          }}
+        />
+      )}
 
       {/* Search and Filters */}
       <Card className="bg-gradient-to-r from-pure-white to-primary/5 border-primary/10">
@@ -2027,6 +2192,48 @@ export default function PeriodicServices() {
                           className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                         />
                       </div>
+                      
+                      {/* Appointment Scheduling Fields */}
+                      <div className="grid gap-2">
+                        <Label htmlFor="service_duration" className="text-dark-gray font-semibold">Service Duration (minutes) *</Label>
+                        <Input
+                          id="service_duration"
+                          type="number"
+                          min="15"
+                          step="15"
+                          value={formData.service_duration_minutes || ''}
+                          onChange={(e) => handleIntegerInputChange('service_duration_minutes', e.target.value)}
+                          required
+                          placeholder="60"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                      </div>
+                      
+                      <TimeSlotSelector
+                        value={formData.appointment_time}
+                        onChange={(time) => handleInputChange('appointment_time', time)}
+                        label="Appointment Time *"
+                      />
+                      
+                      <StaffSelector
+                        value={formData.assigned_staff_id}
+                        onChange={(staffId) => handleInputChange('assigned_staff_id', staffId)}
+                        staff={workers}
+                        label="Assigned Staff"
+                      />
+                      
+                      {conflictInfo?.hasConflict && (
+                        <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-red-800">
+                            <AlertTriangle className="h-4 w-4" />
+                            <span className="font-medium">Conflict Detected</span>
+                          </div>
+                          <p className="text-red-700 text-sm mt-1">
+                            {formatConflictMessage(conflictInfo)}
+                          </p>
+                        </div>
+                      )}
+                      
                       {editingService && (
                         <div className="grid gap-2">
                           <Label htmlFor="service_status" className="text-dark-gray font-semibold">Service Status</Label>
