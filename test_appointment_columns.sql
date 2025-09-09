@@ -17,3 +17,4 @@ ORDER BY ordinal_position;
 
 -- If no results, the columns don't exist yet
 -- If results show, the columns exist and we can debug further
+

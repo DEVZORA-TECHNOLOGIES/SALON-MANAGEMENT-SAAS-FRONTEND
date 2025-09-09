@@ -59,3 +59,4 @@ WHERE tablename IN ('inventory_transactions', 'inventory_items', 'inventory_cate
 ORDER BY tablename, policyname;
 
 
+

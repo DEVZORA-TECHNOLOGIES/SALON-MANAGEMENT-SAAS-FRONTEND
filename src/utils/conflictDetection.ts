@@ -157,3 +157,4 @@ export function formatConflictMessage(conflictInfo: ConflictInfo): string {
   
   return 'Time slot conflicts with existing appointment';
 }
+

@@ -167,3 +167,4 @@ SELECT * FROM test_inventory_visibility();
 SELECT 'Inventory visibility fix completed successfully!' as status;
 
 
+

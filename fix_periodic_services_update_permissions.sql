@@ -25,3 +25,4 @@ ORDER BY policyname;
 
 -- Verify the fix
 SELECT 'Periodic services update permissions fixed successfully' as status;
+
