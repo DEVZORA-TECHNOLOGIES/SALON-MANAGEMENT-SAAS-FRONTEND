@@ -51,3 +51,4 @@ SELECT
   COUNT(*) as total_permissions_granted
 FROM public.user_page_permissions 
 WHERE page_key = 'monthly-reports';
+

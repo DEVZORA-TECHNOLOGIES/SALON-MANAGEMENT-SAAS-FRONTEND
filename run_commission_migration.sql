@@ -32,3 +32,4 @@ SELECT
   COUNT(CASE WHEN commission_rate IS NOT NULL THEN 1 END) as services_with_commission_rate,
   COUNT(CASE WHEN commission_amount IS NOT NULL THEN 1 END) as services_with_commission_amount
 FROM public.periodic_services;
+

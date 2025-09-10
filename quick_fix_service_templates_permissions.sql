@@ -32,3 +32,4 @@ FROM public.user_page_permissions
 WHERE page_key = 'service-templates';
 
 SELECT 'Service templates permissions fixed! All users now have access.' as status;
+

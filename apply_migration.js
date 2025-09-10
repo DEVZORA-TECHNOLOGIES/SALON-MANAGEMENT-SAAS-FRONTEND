@@ -26,3 +26,4 @@ async function applyMigration() {
 }
 
 applyMigration();
+

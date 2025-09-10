@@ -38,3 +38,4 @@ SELECT
   commission_rate
 FROM public.workers
 LIMIT 5;
+
