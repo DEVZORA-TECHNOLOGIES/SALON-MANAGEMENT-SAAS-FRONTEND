@@ -15,6 +15,8 @@ import {
   BarChart3,
   Repeat,
   Receipt,
+  Scissors,
+  Calendar,
 } from "lucide-react";
 import {
   Sidebar,
@@ -38,6 +40,9 @@ import { usePagePermissions } from "@/hooks/usePagePermissions";
 const allMenuItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, pageKey: "dashboard", adminOnly: true },
   { title: "Services", url: "/services", icon: ClipboardList, pageKey: "services", adminOnly: false },
+  { title: "Service Templates", url: "/service-templates", icon: Scissors, pageKey: "service-templates", adminOnly: false },
+  { title: "Daily Reports", url: "/daily-reports", icon: BarChart3, pageKey: "daily-reports", adminOnly: false },
+  { title: "Monthly Reports", url: "/monthly-reports", icon: Calendar, pageKey: "monthly-reports", adminOnly: false },
   { title: "Periodic Services", url: "/periodic-services", icon: Repeat, pageKey: "periodic-services", adminOnly: false },
   { title: "Customers", url: "/customers", icon: Users, pageKey: "customers", adminOnly: false },
   { title: "Workers", url: "/workers", icon: UserCheck, pageKey: "workers", adminOnly: true },

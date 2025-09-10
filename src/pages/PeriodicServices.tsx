@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Search, Edit, Trash2, Calendar, Clock, Users, AlertTriangle, CheckCircle, XCircle, Bell, Repeat, X, User, Scissors, DollarSign, FileText, Play } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Calendar, Clock, Users, AlertTriangle, CheckCircle, XCircle, Bell, Repeat, X, User, Scissors, DollarSign, FileText, Play, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,16 +54,29 @@ interface PeriodicService {
   assigned_staff_id?: string;
   is_conflict?: boolean;
   conflict_reason?: string;
+  // Commission fields
+  commission_rate?: number;
+  commission_amount?: number;
+  // Multi-session fields
+  session_interval_months?: number;
+  first_appointment_date?: string;
+  early_reminder_months?: number;
+  final_reminder_days?: number;
+  session_dates?: string[];
+  // Legacy fields
+  appointment_date?: string;
+  return_period_months?: number;
   customer?: {
     id: string;
     name: string;
     email: string | null;
     phone: string | null;
   };
-  assigned_staff?: {
+  workers?: {
     id: string;
     name: string;
     role: string;
+    commission_rate?: number;
   };
   sessions?: ServiceSession[];
 }
@@ -73,21 +86,19 @@ interface PeriodicServiceFormData {
   service_name: string;
   service_category: string;
   service_price: number;
-  frequency: 'weekly' | 'bi-weekly' | 'monthly' | 'custom';
-  custom_frequency_days: number;
-  start_date: string;
-  end_date: string;
-  reminder_days_before: number;
-  total_sessions: number;
+  // Multi-session fields
+  total_sessions: number; // Total number of sessions (e.g., 4)
+  session_interval_months: number; // Interval between sessions (e.g., 6 months)
+  first_appointment_date: string; // Date of first session
+  early_reminder_months: number; // Early reminder (e.g., 2 months before)
+  final_reminder_days: number; // Final reminder (e.g., 7 days before)
   notes: string;
-  // New fields for duration and frequency control
-  duration_type: 'weeks' | 'months';
-  duration_value: number;
-  frequency_per_period: number; // How many times per week/month
-  // New appointment scheduling fields
+  // Appointment scheduling fields
   service_duration_minutes: number;
   appointment_time: string;
   assigned_staff_id: string;
+  // Commission fields
+  commission_rate: number;
 }
 
 interface Customer {
@@ -122,21 +133,19 @@ export default function PeriodicServices() {
     service_name: "",
     service_category: "",
     service_price: 0,
-    frequency: 'weekly',
-    custom_frequency_days: 7,
-    start_date: "",
-    end_date: "",
-    reminder_days_before: 1,
-    total_sessions: 0,
+    // Multi-session fields
+    total_sessions: 4, // Default to 4 sessions
+    session_interval_months: 6, // Default to 6 months between sessions
+    first_appointment_date: "",
+    early_reminder_months: 2, // Early reminder 2 months before
+    final_reminder_days: 7, // Final reminder 7 days before
     notes: "",
-    // New fields
-    duration_type: 'weeks',
-    duration_value: 4,
-    frequency_per_period: 1,
-    // New appointment scheduling fields
+    // Appointment scheduling fields
     service_duration_minutes: 60,
     appointment_time: "10:00",
     assigned_staff_id: "",
+    // Commission fields
+    commission_rate: 0,
   });
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   const [isNewCustomer, setIsNewCustomer] = useState(false);
@@ -156,23 +165,10 @@ export default function PeriodicServices() {
     try {
       setIsLoading(true);
 
-      // Fetch periodic services with customer and staff data
+      // Fetch periodic services
       const { data: services, error: servicesError } = await supabase
         .from('periodic_services' as any)
-        .select(`
-          *,
-          customers (
-            id,
-            name,
-            email,
-            phone
-          ),
-          assigned_staff:workers (
-            id,
-            name,
-            role
-          )
-        `)
+        .select('*')
         .order('created_at', { ascending: false });
 
       if (servicesError) throw servicesError;
@@ -188,7 +184,7 @@ export default function PeriodicServices() {
       // Fetch workers
       const { data: workersData, error: workersError } = await supabase
         .from('workers')
-        .select('id, name, role')
+        .select('id, name, role, commission_rate')
         .order('name');
 
       if (workersError) {
@@ -207,8 +203,24 @@ export default function PeriodicServices() {
         // Don't throw error for sessions, just log warning
       }
 
+      // Combine services with customer and worker data
+      const servicesWithRelations = services?.map(service => {
+        const customer = customersData?.find(c => c.id === service.customer_id);
+        const worker = workersData?.find(w => w.id === service.assigned_staff_id);
+        
+        return {
+          ...service,
+          customer,
+          workers: worker
+        };
+      }) || [];
+
+      // Debug: Log periodic services data
+      console.log('Periodic services fetched:', services);
+      console.log('Workers fetched:', workersData);
+      console.log('Services with relations:', servicesWithRelations);
       
-      setPeriodicServices((services as unknown as PeriodicService[]) || []);
+      setPeriodicServices((servicesWithRelations as unknown as PeriodicService[]) || []);
       setCustomers(customersData || []);
       setWorkers(workersData || []);
       setSessions((sessionsData as ServiceSession[]) || []);
@@ -316,6 +328,44 @@ export default function PeriodicServices() {
     return next.toISOString().split('T')[0];
   };
 
+  // Calculate next appointment for multi-session services
+  const calculateNextSessionAppointment = (service: PeriodicService): string => {
+    // If we have session_dates, use them to find the next pending session
+    if (service.session_dates && Array.isArray(service.session_dates)) {
+      // Get completed sessions for this service
+      const serviceSessions = sessions.filter(s => s.periodic_service_id === service.id);
+      const completedSessionNumbers = serviceSessions
+        .filter(s => s.status === 'completed')
+        .map(s => s.session_number);
+      
+      console.log('Calculating next appointment for service:', {
+        serviceId: service.id,
+        totalSessions: service.session_dates.length,
+        completedSessionNumbers,
+        sessionDates: service.session_dates
+      });
+      
+      // Find the next pending session (not completed)
+      for (let i = 0; i < service.session_dates.length; i++) {
+        const sessionNumber = i + 1;
+        const sessionDate = service.session_dates[i];
+        
+        // If this session is not completed, it's the next appointment
+        if (!completedSessionNumbers.includes(sessionNumber)) {
+          console.log(`Next appointment found: Session ${sessionNumber} on ${sessionDate}`);
+          return sessionDate;
+        }
+      }
+      
+      // If all sessions are completed, return the last session date
+      console.log('All sessions completed, returning last session date');
+      return service.session_dates[service.session_dates.length - 1];
+    }
+    
+    // Fallback to old logic for backward compatibility
+    return service.next_appointment || service.start_date;
+  };
+
   // Calculate total sessions based on duration and frequency per period
   const calculateTotalSessions = (durationType: string, durationValue: number, frequencyPerPeriod: number) => {
     if (durationType === 'weeks') {
@@ -361,6 +411,23 @@ export default function PeriodicServices() {
     
     // If no existing sessions, generate them based on service details
     const generatedSessions: ServiceSession[] = [];
+    
+    // Use new multi-session logic if session_dates is available
+    if (service.session_dates && Array.isArray(service.session_dates)) {
+      service.session_dates.forEach((sessionDate: string, index: number) => {
+        generatedSessions.push({
+          id: `session-${service.id}-${index + 1}`,
+          periodic_service_id: service.id,
+          session_number: index + 1,
+          scheduled_date: sessionDate,
+          status: 'pending',
+          completed_at: null,
+          notes: null,
+          created_at: new Date().toISOString(),
+        });
+      });
+    } else {
+      // Fallback to old logic for backward compatibility
     const startDate = new Date(service.start_date);
     const endDate = new Date(service.end_date);
     
@@ -391,6 +458,7 @@ export default function PeriodicServices() {
       
       currentDate.setDate(currentDate.getDate() + intervalDays);
       sessionNumber++;
+      }
     }
     
     return generatedSessions;
@@ -401,27 +469,19 @@ export default function PeriodicServices() {
     setFormData(prev => {
       const updatedData = { ...prev, [field]: value };
       
-      // Auto-calculate end date when start date or duration changes
-      if (['start_date', 'duration_type', 'duration_value'].includes(field)) {
-        const startDate = field === 'start_date' ? value as string : updatedData.start_date;
-        const durationType = field === 'duration_type' ? value as string : updatedData.duration_type;
-        const durationValue = field === 'duration_value' ? value as number : updatedData.duration_value;
-        
-        if (startDate && durationType && durationValue) {
-          const endDate = calculateEndDate(startDate, durationType, durationValue);
-          updatedData.end_date = endDate;
-        }
+      // Auto-calculate next appointment date when return period changes
+      if (field === 'return_period_months' && updatedData.appointment_date) {
+        const appointmentDate = new Date(updatedData.appointment_date);
+        const nextAppointmentDate = new Date(appointmentDate);
+        nextAppointmentDate.setMonth(nextAppointmentDate.getMonth() + (value as number));
+        // This is just for display - the actual calculation happens in the summary
       }
       
-      // Auto-calculate total sessions when duration or frequency per period changes
-      if (['duration_type', 'duration_value', 'frequency_per_period'].includes(field)) {
-        const durationType = field === 'duration_type' ? value as string : updatedData.duration_type;
-        const durationValue = field === 'duration_value' ? value as number : updatedData.duration_value;
-        const frequencyPerPeriod = field === 'frequency_per_period' ? value as number : updatedData.frequency_per_period;
-        
-        if (durationType && durationValue && frequencyPerPeriod) {
-          const totalSessions = calculateTotalSessions(durationType, durationValue, frequencyPerPeriod);
-          updatedData.total_sessions = totalSessions;
+      // Auto-set commission rate when staff member is selected
+      if (field === 'assigned_staff_id' && value && value !== 'none') {
+        const selectedWorker = workers.find(worker => worker.id === value);
+        if (selectedWorker) {
+          updatedData.commission_rate = selectedWorker.commission_rate ?? 0;
         }
       }
       
@@ -443,11 +503,11 @@ export default function PeriodicServices() {
 
   // Check for conflicts before saving
   const checkForConflicts = (formData: PeriodicServiceFormData) => {
-    if (!formData.start_date || !formData.appointment_time || !formData.service_duration_minutes) {
+    if (!formData.appointment_date || !formData.appointment_time || !formData.service_duration_minutes) {
       return null;
     }
 
-    const appointmentDateTime = new Date(`${formData.start_date}T${formData.appointment_time}`);
+    const appointmentDateTime = new Date(`${formData.appointment_date}T${formData.appointment_time}`);
     
     const newAppointment = {
       id: editingService?.id || 'new',
@@ -494,44 +554,44 @@ export default function PeriodicServices() {
       }
       
       // Validate required fields
-      if (!formData.service_name || !formData.service_category || !formData.start_date || !formData.service_price || formData.service_price <= 0 || !formData.duration_value || formData.duration_value <= 0 || !formData.frequency_per_period || formData.frequency_per_period <= 0) {
+      if (!formData.service_name || !formData.service_category || !formData.first_appointment_date || !formData.service_price || formData.service_price <= 0 || !formData.total_sessions || formData.total_sessions <= 0 || !formData.session_interval_months || formData.session_interval_months <= 0) {
         toast({
           title: "Validation Error",
-          description: "Please fill in all required fields (Service Name, Category, Service Price, Start Date, Duration, Frequency Per Period)",
+          description: "Please fill in all required fields (Service Name, Category, Service Price, First Appointment Date, Total Sessions, Session Interval)",
           variant: "destructive",
         });
         return;
       }
 
-      // Validate dates
-      const startDate = new Date(formData.start_date);
-      const endDate = new Date(formData.end_date);
+      // Validate first appointment date
+      const appointmentDate = new Date(formData.first_appointment_date);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
       
-      if (endDate <= startDate) {
+      if (appointmentDate < today) {
         toast({
           title: "Validation Error",
-          description: "End date must be after start date",
+          description: "First appointment date cannot be in the past",
           variant: "destructive",
         });
         return;
       }
 
-      // Validate custom frequency
-      if (formData.frequency === 'custom' && (!formData.custom_frequency_days || formData.custom_frequency_days < 1)) {
+      // Validate session counts and intervals
+      if (formData.total_sessions < 1 || formData.total_sessions > 12) {
         toast({
           title: "Validation Error",
-          description: "Please enter a valid number of days for custom frequency",
+          description: "Total sessions must be between 1 and 12",
           variant: "destructive",
         });
         setIsSubmitting(false);
         return;
       }
 
-      // Validate reminder days
-      if (!formData.reminder_days_before || formData.reminder_days_before < 1) {
+      if (formData.session_interval_months < 1 || formData.session_interval_months > 24) {
         toast({
           title: "Validation Error",
-          description: "Please enter a valid number of reminder days (minimum 1)",
+          description: "Session interval must be between 1 and 24 months",
           variant: "destructive",
         });
         setIsSubmitting(false);
@@ -576,31 +636,63 @@ export default function PeriodicServices() {
         return;
       }
 
-      const nextAppointment = calculateNextAppointment(
-        formData.start_date,
-        formData.frequency,
-        formData.custom_frequency_days
-      );
+      // Calculate all session dates
+      const sessionDates = [];
+      const firstDate = new Date(formData.first_appointment_date);
+      
+      for (let i = 0; i < formData.total_sessions; i++) {
+        const sessionDate = new Date(firstDate);
+        sessionDate.setMonth(sessionDate.getMonth() + (i * formData.session_interval_months));
+        sessionDates.push(sessionDate.toISOString().split('T')[0]);
+      }
 
-      // Calculate appointment datetime
-      const appointmentDateTime = formData.start_date && formData.appointment_time 
-        ? new Date(`${formData.start_date}T${formData.appointment_time}`).toISOString()
+      // Calculate next appointment (first session)
+      const nextAppointment = sessionDates[0];
+      const lastAppointment = sessionDates[sessionDates.length - 1];
+
+      // Calculate appointment datetime for first session
+      const appointmentDateTime = formData.first_appointment_date && formData.appointment_time 
+        ? new Date(`${formData.first_appointment_date}T${formData.appointment_time}`).toISOString()
         : null;
 
       const serviceData = {
-        ...formData,
         customer_id: customerId,
-        next_appointment: nextAppointment,
-        completed_sessions: editingService ? editingService.completed_sessions : 0,
-        status: editingService ? editingService.status : 'active',
-        created_by: user.id,
-        // New appointment scheduling fields
+        service_name: formData.service_name,
+        service_category: formData.service_category,
+        service_price: formData.service_price,
+        // Multi-session fields
+        total_sessions: formData.total_sessions,
+        session_interval_months: formData.session_interval_months,
+        first_appointment_date: formData.first_appointment_date,
+        early_reminder_months: formData.early_reminder_months,
+        final_reminder_days: formData.final_reminder_days,
+        notes: formData.notes,
+        // Appointment scheduling fields
         service_duration_minutes: formData.service_duration_minutes,
         appointment_time: formData.appointment_time,
         appointment_datetime: appointmentDateTime,
         assigned_staff_id: formData.assigned_staff_id === "none" ? null : formData.assigned_staff_id || null,
+        // Commission fields
+        commission_rate: formData.commission_rate,
+        commission_amount: (() => {
+          const assignedWorker = workers.find(worker => worker.id === formData.assigned_staff_id);
+          const workerCommissionRate = assignedWorker?.commission_rate ?? 0;
+          const commissionRate = formData.commission_rate ?? workerCommissionRate;
+          return (formData.service_price * commissionRate) / 100;
+        })(),
+        // Legacy fields for compatibility
+        frequency: 'custom',
+        custom_frequency_days: formData.session_interval_months * 30,
+        start_date: formData.first_appointment_date,
+        end_date: lastAppointment,
+        next_appointment: nextAppointment,
+        completed_sessions: editingService ? editingService.completed_sessions : 0,
+        status: editingService ? editingService.status : 'active',
+        created_by: user.id,
         is_conflict: false,
         conflict_reason: null,
+        // Session dates for tracking
+        session_dates: sessionDates,
       };
       
       // Debug logging
@@ -669,21 +761,19 @@ export default function PeriodicServices() {
       service_name: "",
       service_category: "",
       service_price: 0,
-      frequency: 'weekly',
-      custom_frequency_days: 7,
-      start_date: "",
-      end_date: "",
-      reminder_days_before: 1,
-      total_sessions: 0,
+      // Multi-session fields
+      total_sessions: 4,
+      session_interval_months: 6,
+      first_appointment_date: "",
+      early_reminder_months: 2,
+      final_reminder_days: 7,
       notes: "",
-      // New fields
-      duration_type: 'weeks',
-      duration_value: 4,
-      frequency_per_period: 1,
-      // New appointment scheduling fields
+      // Appointment scheduling fields
       service_duration_minutes: 60,
       appointment_time: "10:00",
       assigned_staff_id: "none",
+      // Commission fields
+      commission_rate: 0,
     });
     setCustomerSearchQuery("");
     setIsNewCustomer(false);
@@ -705,21 +795,19 @@ export default function PeriodicServices() {
         service_name: service.service_name,
         service_category: service.service_category,
         service_price: service.service_price,
-        frequency: service.frequency,
-        custom_frequency_days: service.custom_frequency_days || 7,
-        start_date: service.start_date,
-        end_date: service.end_date,
-        reminder_days_before: service.reminder_days_before,
-        total_sessions: service.total_sessions,
+        // Multi-session fields
+        total_sessions: service.total_sessions || 4,
+        session_interval_months: service.session_interval_months || 6,
+        first_appointment_date: service.first_appointment_date || service.start_date,
+        early_reminder_months: service.early_reminder_months || 2,
+        final_reminder_days: service.final_reminder_days || 7,
         notes: service.notes || "",
-        // New fields - calculate from existing data
-        duration_type: 'weeks', // Default, will be calculated
-        duration_value: 4, // Default, will be calculated
-        frequency_per_period: 1, // Default, will be calculated
-        // New appointment scheduling fields
+        // Appointment scheduling fields
         service_duration_minutes: service.service_duration_minutes || 60,
         appointment_time: service.appointment_time || "10:00",
         assigned_staff_id: service.assigned_staff_id || "none",
+        // Commission fields
+        commission_rate: service.commission_rate ?? 0,
       });
       setCustomerSearchQuery(service.customer?.name || "");
     } else {
@@ -767,33 +855,18 @@ export default function PeriodicServices() {
     const isFullyCompleted = newCompletedSessions >= totalSessions;
     
     const confirmMessage = isFullyCompleted 
-      ? `This will complete the final session (${newCompletedSessions}/${totalSessions}) and mark the service as completed. Continue?`
-      : `Mark session ${newCompletedSessions}/${totalSessions} as completed?`;
+      ? `This will complete the final session (${newCompletedSessions}/${totalSessions}) and mark the service as completed. This will charge ${formatCurrency(service.service_price)} for this session. Continue?`
+      : `Mark session ${newCompletedSessions}/${totalSessions} as completed? This will charge ${formatCurrency(service.service_price)} for this session.`;
     
     if (!confirm(confirmMessage)) return;
 
     try {
-      const nextAppointment = calculateNextAppointment(
-        service.start_date,
-        service.frequency,
-        service.custom_frequency_days,
-        service.next_appointment
-      );
-
-      // Check if all sessions are completed
-      const isFullyCompleted = newCompletedSessions >= totalSessions;
-      
-      // Calculate the next appointment based on the current completed session
-      const nextAppointmentDate = calculateNextAppointment(
-        service.start_date,
-        service.frequency,
-        service.custom_frequency_days,
-        service.next_appointment
-      );
+      // Calculate next appointment using the new multi-session logic
+      const nextAppointment = calculateNextSessionAppointment(service);
 
       const updateData: any = {
         completed_sessions: newCompletedSessions,
-        next_appointment: nextAppointmentDate,
+        next_appointment: nextAppointment,
         last_appointment: service.next_appointment,
       };
 
@@ -802,12 +875,193 @@ export default function PeriodicServices() {
         updateData.status = 'completed';
       }
 
-      const { error } = await supabase
+      // Update the periodic service
+      const { error: serviceError } = await supabase
         .from('periodic_services' as any)
         .update(updateData)
         .eq('id', service.id);
 
-      if (error) throw error;
+      if (serviceError) throw serviceError;
+
+      // Create a service record for this session in daily reports
+      const sessionServiceData = {
+        customer_id: service.customer_id,
+        service_name: `${service.service_name} - Session ${newCompletedSessions}/${totalSessions}`,
+        service_category: service.service_category,
+        service_price: service.service_price,
+        staff_member_id: service.assigned_staff_id || service.workers?.id || null, // Use assigned staff or fallback to service worker
+        status: 'completed',
+        date_time: new Date().toISOString(),
+        notes: `Periodic service session ${newCompletedSessions} of ${totalSessions} - ${service.notes || ''}`,
+        commission_rate: service.commission_rate || service.workers?.commission_rate || 0,
+        created_by: user?.id,
+        payment_type: 'cash', // Default to cash, can be updated later
+        payment_status: 'completed',
+        payment_date: new Date().toISOString(),
+        payment_amount: service.service_price,
+      };
+
+      console.log('Creating session service record:', {
+        serviceName: sessionServiceData.service_name,
+        customerId: sessionServiceData.customer_id,
+        staffMemberId: sessionServiceData.staff_member_id,
+        commissionRate: sessionServiceData.commission_rate,
+        servicePrice: sessionServiceData.service_price,
+        dateTime: sessionServiceData.date_time
+      });
+
+      // Check if customer exists and has proper relationship
+      const { data: customerCheck, error: customerError } = await supabase
+        .from('customers' as any)
+        .select('id, name')
+        .eq('id', sessionServiceData.customer_id)
+        .single();
+        
+      if (customerError) {
+        console.error('❌ Customer check failed:', customerError);
+      } else {
+        console.log('✅ Customer verified:', customerCheck);
+      }
+
+      const { error: sessionServiceError } = await supabase
+        .from('services' as any)
+        .insert([sessionServiceData]);
+
+      if (sessionServiceError) {
+        console.error('Error creating service record for session:', sessionServiceError);
+        // Don't throw error, just log warning - the session completion is more important
+      } else {
+        console.log(`✅ Service record created for session ${newCompletedSessions}: ${formatCurrency(service.service_price)}`);
+        console.log('Session service data:', sessionServiceData);
+        
+        // Verify the service was created by querying it
+        const { data: verifyService, error: verifyError } = await supabase
+          .from('services' as any)
+          .select('id, service_name, service_price, date_time, status, staff_member_id, customer_id')
+          .eq('service_name', sessionServiceData.service_name)
+          .eq('created_by', user?.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
+          
+        if (verifyError) {
+          console.warn('Error verifying session service creation:', verifyError);
+        } else {
+          console.log('✅ Session service verified in database:', verifyService);
+          
+          // Test if this service would appear in daily reports
+          const today = new Date();
+          const startOfDay = new Date(today);
+          startOfDay.setHours(0, 0, 0, 0);
+          const endOfDay = new Date(today);
+          endOfDay.setHours(23, 59, 59, 999);
+          
+          const { data: dailyReportTest, error: dailyReportError } = await supabase
+            .from('services' as any)
+            .select(`
+              id,
+              service_name,
+              service_price,
+              payment_type,
+              commission_rate,
+              date_time,
+              customers!inner(name),
+              workers(name, commission_rate)
+            `)
+            .eq('id', verifyService?.[0]?.id)
+            .gte('date_time', startOfDay.toISOString())
+            .lte('date_time', endOfDay.toISOString())
+            .eq('status', 'completed');
+            
+          if (dailyReportError) {
+            console.error('❌ Daily report query test failed:', dailyReportError);
+          } else {
+            console.log('✅ Daily report query test result:', dailyReportTest);
+          }
+        }
+      }
+
+      // Create a payment record for this session
+      const paymentData = {
+        customer_id: service.customer_id,
+        amount: service.service_price,
+        payment_type: 'session_payment',
+        payment_method: 'cash', // Default to cash, can be updated later
+        description: `Session ${newCompletedSessions} payment for ${service.service_name}`,
+        service_id: service.id,
+        session_number: newCompletedSessions,
+        created_by: user?.id,
+        created_at: new Date().toISOString(),
+      };
+
+      const { error: paymentError } = await supabase
+        .from('payments' as any)
+        .insert([paymentData]);
+
+      if (paymentError) {
+        console.warn('Error creating payment record:', paymentError);
+        // Don't throw error, just log warning - the session completion is more important
+      } else {
+        console.log(`Payment record created for session ${newCompletedSessions}: ${formatCurrency(service.service_price)}`);
+      }
+
+      // Create or update the individual session record
+      const existingSession = sessions.find(s => 
+        s.periodic_service_id === service.id && 
+        s.session_number === newCompletedSessions
+      );
+
+      if (existingSession) {
+        // Update existing session
+        const { error: sessionUpdateError } = await supabase
+          .from('sessions' as any)
+          .update({
+            status: 'completed',
+            completed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingSession.id);
+
+        if (sessionUpdateError) {
+          console.warn('Error updating session record:', sessionUpdateError);
+        } else {
+          console.log(`Session ${newCompletedSessions} record updated in database`);
+        }
+      } else {
+        // Create new session record
+        const sessionData = {
+          periodic_service_id: service.id,
+          session_number: newCompletedSessions,
+          scheduled_date: service.session_dates?.[newCompletedSessions - 1] || new Date().toISOString().split('T')[0],
+          status: 'completed',
+          completed_at: new Date().toISOString(),
+          notes: `Completed via main button - Session ${newCompletedSessions} of ${totalSessions}`,
+          created_by: user?.id,
+        };
+
+        const { error: sessionInsertError } = await supabase
+          .from('sessions' as any)
+          .insert([sessionData]);
+
+        if (sessionInsertError) {
+          console.warn('Error creating session record:', sessionInsertError);
+        } else {
+          console.log(`Session ${newCompletedSessions} record created in database`);
+        }
+      }
+
+      // Refresh sessions data first to get latest session statuses
+      const { data: updatedSessions, error: sessionsError } = await supabase
+        .from('sessions' as any)
+        .select('*')
+        .eq('created_by', user.id);
+
+      if (!sessionsError && updatedSessions) {
+        setSessions(updatedSessions as ServiceSession[]);
+        console.log('Sessions data refreshed:', updatedSessions.length, 'sessions');
+      }
+
+      // Sync periodic service completed_sessions count with real session data
+      await syncPeriodicServiceCounts();
 
       // Play success sound
       playSound('success');
@@ -815,8 +1069,8 @@ export default function PeriodicServices() {
       toast({
         title: "Success",
         description: isFullyCompleted 
-          ? "All sessions completed! Service marked as completed." 
-          : "Session marked as completed",
+          ? `All sessions completed! Service marked as completed. Session ${newCompletedSessions} recorded in daily reports with payment of ${formatCurrency(service.service_price)}.` 
+          : `Session ${newCompletedSessions} completed and recorded in daily reports. Payment of ${formatCurrency(service.service_price)} recorded.`,
       });
 
       fetchData();
@@ -835,6 +1089,40 @@ export default function PeriodicServices() {
     if (!user) return;
 
     try {
+      // Use the new multi-session logic with session_dates array
+      if (service.session_dates && Array.isArray(service.session_dates)) {
+        const sessionsToCreate = service.session_dates.map((sessionDate: string, index: number) => ({
+          periodic_service_id: service.id,
+          session_number: index + 1,
+          scheduled_date: sessionDate,
+          status: 'pending',
+          completed_at: null,
+          notes: null,
+          created_by: user.id,
+        }));
+
+        console.log('Creating sessions for service:', {
+          serviceId: service.id,
+          totalSessions: service.total_sessions,
+          sessionDates: service.session_dates,
+          sessionsToCreate: sessionsToCreate.length
+        });
+
+        if (sessionsToCreate.length > 0) {
+          const { error } = await supabase
+            .from('sessions' as any)
+            .insert(sessionsToCreate);
+
+          if (error) {
+            console.warn('Error creating sessions:', error);
+            // Don't throw error, just log warning
+          } else {
+            console.log(`Successfully created ${sessionsToCreate.length} sessions for service ${service.id}`);
+          }
+        }
+      } else {
+        // Fallback to old logic for backward compatibility
+        console.warn('No session_dates found, using fallback logic');
       const startDate = new Date(service.start_date);
       const endDate = new Date(service.end_date);
       
@@ -874,6 +1162,7 @@ export default function PeriodicServices() {
         if (error) {
           console.warn('Error creating sessions:', error);
           // Don't throw error, just log warning
+          }
         }
       }
     } catch (error) {
@@ -887,23 +1176,38 @@ export default function PeriodicServices() {
     if (!user) return;
 
     try {
-      // Get all periodic services
+      // Get all periodic services with their data
       const { data: services, error: servicesError } = await supabase
         .from('periodic_services' as any)
-        .select('id')
+        .select('id, session_dates, total_sessions')
         .eq('created_by', user.id);
 
       if (servicesError) throw servicesError;
 
-      // Update each service's completed_sessions count
+      // Update each service's completed_sessions count and next_appointment
       for (const service of services || []) {
         const serviceSessions = sessions.filter(s => s.periodic_service_id === service.id);
         const completedCount = serviceSessions.filter(s => s.status === 'completed').length;
+        
+        // Calculate next appointment
+        const nextAppointment = calculateNextSessionAppointment(service as PeriodicService);
+        
+        const updateData: any = {
+          completed_sessions: completedCount,
+          next_appointment: nextAppointment,
+        };
+
+        // If all sessions are completed, mark as completed
+        if (completedCount >= (service.total_sessions || 4)) {
+          updateData.status = 'completed';
+        }
 
         await supabase
           .from('periodic_services' as any)
-          .update({ completed_sessions: completedCount })
+          .update(updateData)
           .eq('id', service.id);
+          
+        console.log(`Synced service ${service.id}: ${completedCount} completed, next appointment: ${nextAppointment}`);
       }
     } catch (error) {
       console.warn('Error syncing periodic service counts:', error);
@@ -952,7 +1256,8 @@ export default function PeriodicServices() {
     
     periodicServices.forEach(service => {
       if (service.status === 'active') {
-        const countdown = calculateTimeRemaining(service.next_appointment);
+        const nextAppointment = calculateNextSessionAppointment(service);
+        const countdown = calculateTimeRemaining(nextAppointment);
         newCountdowns[service.id] = countdown;
       }
     });
@@ -1227,6 +1532,121 @@ export default function PeriodicServices() {
         description: `Session marked as ${status}`,
       });
 
+      // If completing a session, also create service record for daily reports
+      if (status === 'completed') {
+        // Find the service for this session
+        let service: PeriodicService | undefined;
+        
+        if (sessionId.startsWith('session-')) {
+          const serviceId = sessionId.split('-')[1];
+          service = periodicServices.find(s => s.id === serviceId);
+        } else {
+          const session = sessions.find(s => s.id === sessionId);
+          if (session) {
+            service = periodicServices.find(s => s.id === session.periodic_service_id);
+          }
+        }
+
+        if (service) {
+          // Calculate session numbers
+          const serviceSessions = sessions.filter(s => s.periodic_service_id === service.id);
+          const completedSessions = serviceSessions.filter(s => s.status === 'completed').length;
+          const totalSessions = service.total_sessions || 4;
+          const newCompletedSessions = completedSessions + 1;
+
+          // Create a service record for this session in daily reports
+          const sessionServiceData = {
+            customer_id: service.customer_id,
+            service_name: `${service.service_name} - Session ${newCompletedSessions}/${totalSessions}`,
+            service_category: service.service_category,
+            service_price: service.service_price,
+            staff_member_id: service.assigned_staff_id || service.workers?.id || null,
+            status: 'completed',
+            date_time: new Date().toISOString(),
+            notes: `Periodic service session ${newCompletedSessions} of ${totalSessions} - ${service.notes || ''}`,
+            commission_rate: service.commission_rate || service.workers?.commission_rate || 0,
+            created_by: user?.id,
+            payment_type: 'cash',
+            payment_status: 'completed',
+            payment_date: new Date().toISOString(),
+            payment_amount: service.service_price,
+          };
+
+          console.log('Creating session service record from individual session completion:', sessionServiceData);
+
+          // Create the service record
+          const { data: newService, error: serviceInsertError } = await supabase
+            .from('services' as any)
+            .insert([sessionServiceData])
+            .select()
+            .single();
+
+          if (serviceInsertError) {
+            console.error('Service creation failed:', serviceInsertError);
+            // Don't throw error, just log warning
+          } else {
+            console.log('Session service created successfully:', newService);
+          }
+
+          // Create payment record
+          const paymentData = {
+            customer_id: service.customer_id,
+            amount: service.service_price,
+            payment_type: 'session_payment',
+            payment_method: 'cash',
+            description: `Session ${newCompletedSessions} payment for ${service.service_name}`,
+            service_id: service.id,
+            session_number: newCompletedSessions,
+            created_by: user?.id,
+            created_at: new Date().toISOString(),
+          };
+
+          const { error: paymentError } = await supabase
+            .from('payments' as any)
+            .insert([paymentData]);
+
+          if (paymentError) {
+            console.error('Payment creation failed:', paymentError);
+            // Don't throw error, just log warning
+          } else {
+            console.log('Payment record created successfully');
+          }
+
+          // Update the periodic service's next appointment
+          const nextAppointment = calculateNextSessionAppointment(service);
+          const isFullyCompleted = newCompletedSessions >= totalSessions;
+
+          const updateData: any = {
+            next_appointment: nextAppointment,
+            last_appointment: service.next_appointment,
+          };
+
+          if (isFullyCompleted) {
+            updateData.status = 'completed';
+          }
+
+          const { error: serviceError } = await supabase
+            .from('periodic_services' as any)
+            .update(updateData)
+            .eq('id', service.id);
+
+          if (serviceError) {
+            console.error('Error updating periodic service:', serviceError);
+          }
+        }
+      }
+
+      // Refresh sessions data first to get latest session statuses
+      const { data: updatedSessions, error: sessionsError } = await supabase
+        .from('sessions' as any)
+        .select('*')
+        .eq('created_by', user.id);
+
+      if (!sessionsError && updatedSessions) {
+        setSessions(updatedSessions as ServiceSession[]);
+        console.log('Sessions data refreshed:', updatedSessions.length, 'sessions');
+      }
+
       // Sync periodic service completed_sessions count with real session data
       await syncPeriodicServiceCounts();
 
@@ -1293,7 +1713,8 @@ export default function PeriodicServices() {
         return service.status === 'active' && matchesSearch;
       }
       case 'upcoming': {
-        const nextDate = new Date(service.next_appointment);
+        const nextAppointment = calculateNextSessionAppointment(service);
+        const nextDate = new Date(nextAppointment);
         const today = new Date();
         const daysUntil = Math.ceil((nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
         return service.status === 'active' && daysUntil <= service.reminder_days_before && matchesSearch;
@@ -1397,7 +1818,8 @@ export default function PeriodicServices() {
                 <p className="text-sm font-medium text-yellow-700">Upcoming</p>
                 <p className="text-2xl font-bold text-yellow-800">
                   {periodicServices.filter(s => {
-                    const nextDate = new Date(s.next_appointment);
+                    const nextAppointment = calculateNextSessionAppointment(s);
+                    const nextDate = new Date(nextAppointment);
                     const today = new Date();
                     const daysUntil = Math.ceil((nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
                     return s.status === 'active' && daysUntil <= s.reminder_days_before;
@@ -1428,6 +1850,7 @@ export default function PeriodicServices() {
       {showCalendar && (
         <AppointmentCalendar
           services={periodicServices}
+          sessions={sessions}
           onServiceClick={(service) => {
             setEditingService(service);
             setIsDialogOpen(true);
@@ -1435,7 +1858,7 @@ export default function PeriodicServices() {
           onDateClick={(date) => {
             setFormData(prev => ({
               ...prev,
-              start_date: date.toISOString().split('T')[0]
+              first_appointment_date: date.toISOString().split('T')[0]
             }));
             setIsDialogOpen(true);
           }}
@@ -1559,6 +1982,8 @@ export default function PeriodicServices() {
                     <TableRow className="bg-primary/5 border-primary/20">
                       <TableHead className="text-primary font-semibold">Customer</TableHead>
                       <TableHead className="text-primary font-semibold">Service</TableHead>
+                      <TableHead className="text-primary font-semibold">Price</TableHead>
+                      <TableHead className="text-primary font-semibold">Commission</TableHead>
                       <TableHead className="text-primary font-semibold">Frequency</TableHead>
                       <TableHead className="text-primary font-semibold">Progress</TableHead>
                       <TableHead className="text-primary font-semibold">Next Appointment</TableHead>
@@ -1575,7 +2000,8 @@ export default function PeriodicServices() {
                       const progressPercentage = totalSessions > 0 
                         ? (completedSessions / totalSessions) * 100 
                         : 0;
-                      const nextDate = new Date(service.next_appointment);
+                      const nextAppointment = calculateNextSessionAppointment(service);
+                      const nextDate = new Date(nextAppointment);
                       const today = new Date();
                       const daysUntil = Math.ceil((nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
                       const isUpcoming = daysUntil <= service.reminder_days_before && service.status === 'active';
@@ -1612,7 +2038,47 @@ export default function PeriodicServices() {
                             <div>
                               <p className="font-medium text-dark-gray">{service.service_name}</p>
                               <p className="text-sm text-medium-gray">{service.service_category}</p>
-                              <p className="text-sm font-semibold text-primary">{formatCurrency(service.service_price)}</p>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <DollarSign className="h-4 w-4 text-accent" />
+                              <span className="font-bold text-accent">{formatCurrency(service.service_price)}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <TrendingUp className="h-4 w-4 text-green-600" />
+                              <div className="text-sm">
+                                <div className="font-medium text-green-600">
+                                  {(() => {
+                                    // Use the workers relationship data directly
+                                    const workerCommissionRate = service.workers?.commission_rate ?? 0;
+                                    const commissionRate = service.commission_rate ?? workerCommissionRate;
+                                    const commissionAmount = (service.service_price * commissionRate) / 100;
+                                    
+                                    console.log('Periodic service commission debug:', {
+                                      serviceId: service.id,
+                                      serviceName: service.service_name,
+                                      servicePrice: service.service_price,
+                                      serviceCommissionRate: service.commission_rate,
+                                      workers: service.workers,
+                                      workerCommissionRate: workerCommissionRate,
+                                      finalCommissionRate: commissionRate,
+                                      calculatedCommissionAmount: commissionAmount
+                                    });
+                                    
+                                    return formatCurrency(commissionAmount);
+                                  })()}
+                                </div>
+                                <div className="text-gray-500">
+                                  {(() => {
+                                    const workerCommissionRate = service.workers?.commission_rate ?? 0;
+                                    const commissionRate = service.commission_rate ?? workerCommissionRate;
+                                    return `(${commissionRate}%)`;
+                                  })()}
+                                </div>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -1649,7 +2115,7 @@ export default function PeriodicServices() {
                               <Calendar className="h-4 w-4 text-medium-gray" />
                               <div>
                                 <p className="text-sm font-medium text-dark-gray">
-                                  {new Date(service.next_appointment).toLocaleDateString()}
+                                  {new Date(calculateNextSessionAppointment(service)).toLocaleDateString()}
                                 </p>
                                 {countdowns[service.id] && (
                                   <div className={`text-xs font-semibold ${
@@ -2193,6 +2659,30 @@ export default function PeriodicServices() {
                         />
                       </div>
                       
+                      <div className="grid gap-2">
+                        <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
+                        <Input
+                          id="commission_rate"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          value={formData.commission_rate ?? ''}
+                          onChange={(e) => handleNumberInputChange('commission_rate', e.target.value)}
+                          placeholder="0.00"
+                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                        />
+                        <p className="text-xs text-gray-500">
+                          Commission amount: {(() => {
+                            // Find the worker's commission rate from the workers array
+                            const assignedWorker = workers.find(worker => worker.id === formData.assigned_staff_id);
+                            const workerCommissionRate = assignedWorker?.commission_rate ?? 0;
+                            const commissionRate = formData.commission_rate ?? workerCommissionRate;
+                            return formatCurrency((formData.service_price * commissionRate) / 100);
+                          })()}
+                        </p>
+                      </div>
+                      
                       {/* Appointment Scheduling Fields */}
                       <div className="grid gap-2">
                         <Label htmlFor="service_duration" className="text-dark-gray font-semibold">Service Duration (minutes) *</Label>
@@ -2259,156 +2749,134 @@ export default function PeriodicServices() {
                     </div>
                   </div>
 
-                  {/* Duration & Frequency Card */}
+                  {/* Multi-Session Card */}
                   <div className="bg-gradient-to-br from-pure-white to-medium-gray/5 p-6 rounded-xl border-2 border-medium-gray/10 shadow-lg">
                     <div className="flex items-center gap-3 mb-4">
                       <div className="bg-medium-gray/10 p-2 rounded-lg">
                         <Calendar className="h-5 w-5 text-medium-gray" />
                       </div>
-                      <h3 className="text-lg font-bold text-medium-gray">Duration & Frequency</h3>
+                      <h3 className="text-lg font-bold text-medium-gray">Multi-Session Service</h3>
                     </div>
                     <div className="space-y-4">
-                      {/* Duration Control */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Total Sessions */}
                         <div className="grid gap-2">
-                          <Label htmlFor="duration_type" className="text-dark-gray font-semibold">Duration Type *</Label>
-                          <Select 
-                            value={formData.duration_type} 
-                            onValueChange={(value: 'weeks' | 'months') => handleInputChange('duration_type', value)}
-                          >
-                            <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="weeks">Weeks</SelectItem>
-                              <SelectItem value="months">Months</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="grid gap-2">
-                          <Label htmlFor="duration_value" className="text-dark-gray font-semibold">Duration *</Label>
+                        <Label htmlFor="total_sessions" className="text-dark-gray font-semibold">Total Sessions *</Label>
                           <Input
-                            id="duration_value"
+                          id="total_sessions"
                             type="number"
                             min="1"
-                            max="52"
-                            value={formData.duration_value || ''}
-                            onChange={(e) => handleIntegerInputChange('duration_value', e.target.value)}
+                          max="12"
+                          value={formData.total_sessions || ''}
+                          onChange={(e) => handleIntegerInputChange('total_sessions', e.target.value)}
                             placeholder="4"
                             className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
                           />
                                                   <p className="text-xs text-medium-gray">
-                          How many {formData.duration_type} the service will run
-                          {formData.duration_type === 'weeks' && ' (e.g., 4 weeks = 1 month)'}
-                          {formData.duration_type === 'months' && ' (e.g., 3 months = 12 weeks)'}
+                          Number of sessions for this service package (e.g., 4 sessions)
                         </p>
-                        </div>
                       </div>
 
-                      {/* Frequency Per Period */}
+                      {/* Session Interval */}
                       <div className="grid gap-2">
-                        <Label htmlFor="frequency_per_period" className="text-dark-gray font-semibold">Frequency Per {formData.duration_type === 'weeks' ? 'Week' : 'Month'} *</Label>
+                        <Label htmlFor="session_interval_months" className="text-dark-gray font-semibold">Interval Between Sessions (Months) *</Label>
                         <Input
-                          id="frequency_per_period"
+                          id="session_interval_months"
                           type="number"
                           min="1"
-                          max="7"
-                          value={formData.frequency_per_period || ''}
-                          onChange={(e) => handleIntegerInputChange('frequency_per_period', e.target.value)}
-                          placeholder="1"
+                          max="24"
+                          value={formData.session_interval_months || ''}
+                          onChange={(e) => handleIntegerInputChange('session_interval_months', e.target.value)}
+                          placeholder="6"
                           className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
                         />
                         <p className="text-xs text-medium-gray">
-                          How many times per {formData.duration_type === 'weeks' ? 'week' : 'month'} the service will happen
-                          {formData.duration_type === 'weeks' && ' (e.g., 2 times per week)'}
-                          {formData.duration_type === 'months' && ' (e.g., 3 times per month)'}
+                          How many months between each session (e.g., 6 months)
                         </p>
                       </div>
 
-                      {/* Start Date */}
+                      {/* First Appointment Date */}
                       <div className="grid gap-2">
-                        <Label htmlFor="start_date" className="text-dark-gray font-semibold">Start Date *</Label>
+                        <Label htmlFor="first_appointment_date" className="text-dark-gray font-semibold">First Appointment Date *</Label>
                         <Input
-                          id="start_date"
+                          id="first_appointment_date"
                           type="date"
-                          value={formData.start_date}
-                          onChange={(e) => handleInputChange('start_date', e.target.value)}
-                          required
+                          value={formData.first_appointment_date}
+                          onChange={(e) => handleInputChange('first_appointment_date', e.target.value)}
                           className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
                         />
-                      </div>
-
-                      {/* Auto-calculated End Date */}
-                      <div className="grid gap-2">
-                        <Label htmlFor="end_date" className="text-dark-gray font-semibold">End Date (Auto-calculated)</Label>
-                        <Input
-                          id="end_date"
-                          type="date"
-                          value={formData.end_date}
-                          readOnly
-                          className="border-2 border-medium-gray/20 bg-gray-50 text-gray-600 cursor-not-allowed h-11"
-                        />
                         <p className="text-xs text-medium-gray">
-                          Automatically calculated based on start date and duration
+                          Date of the first session
                         </p>
                       </div>
 
-                      {/* Summary */}
-                      {formData.duration_value && formData.frequency_per_period && (
+                      {/* Session Schedule Preview */}
+                      {formData.first_appointment_date && formData.total_sessions && formData.session_interval_months && (
                         <div className="mt-4 p-4 bg-gradient-to-r from-primary/10 to-accent/10 border-2 border-primary/20 rounded-lg">
-                          <h4 className="font-semibold text-primary mb-2">Service Summary</h4>
+                          <h4 className="font-semibold text-primary mb-2">Session Schedule</h4>
                           <div className="text-sm text-dark-gray space-y-1">
-                            <p><span className="font-medium">Duration:</span> {formData.duration_value} {formData.duration_type}</p>
-                            <p><span className="font-medium">Frequency:</span> {formData.frequency_per_period} time{formData.frequency_per_period > 1 ? 's' : ''} per {formData.duration_type === 'weeks' ? 'week' : 'month'}</p>
-                            <p><span className="font-medium">Total Sessions:</span> {formData.total_sessions} session{formData.total_sessions > 1 ? 's' : ''}</p>
-                            {formData.start_date && formData.end_date && (
-                              <p><span className="font-medium">Period:</span> {new Date(formData.start_date).toLocaleDateString()} - {new Date(formData.end_date).toLocaleDateString()}</p>
-                            )}
+                            <p><span className="font-medium">Total Sessions:</span> {formData.total_sessions}</p>
+                            <p><span className="font-medium">Interval:</span> {formData.session_interval_months} month{formData.session_interval_months > 1 ? 's' : ''}</p>
+                            <div className="mt-2">
+                              <p className="font-medium mb-1">Session Dates:</p>
+                              {(() => {
+                                const sessionDates = [];
+                                const firstDate = new Date(formData.first_appointment_date);
+                                for (let i = 0; i < formData.total_sessions; i++) {
+                                  const sessionDate = new Date(firstDate);
+                                  sessionDate.setMonth(sessionDate.getMonth() + (i * formData.session_interval_months));
+                                  sessionDates.push(sessionDate.toLocaleDateString());
+                                }
+                                return sessionDates.map((date, index) => (
+                                  <p key={index} className="text-xs">Session {index + 1}: {date}</p>
+                                ));
+                              })()}
+                            </div>
                           </div>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Reminder Settings Card */}
+                  {/* Dual Alert System Card */}
                   <div className="lg:col-span-2 bg-gradient-to-br from-pure-white to-primary/5 p-6 rounded-xl border-2 border-primary/10 shadow-lg">
                     <div className="flex items-center gap-3 mb-4">
                       <div className="bg-primary/10 p-2 rounded-lg">
                         <Bell className="h-5 w-5 text-primary" />
                       </div>
-                      <h3 className="text-lg font-bold text-primary">Reminder Settings</h3>
+                      <h3 className="text-lg font-bold text-primary">Dual Alert System</h3>
                     </div>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       <div className="space-y-4">
                         <div className="grid gap-2">
-                          <Label htmlFor="reminder_days_before" className="text-dark-gray font-semibold">Reminder Days Before *</Label>
+                          <Label htmlFor="early_reminder_months" className="text-dark-gray font-semibold">Early Reminder (Months Before) *</Label>
                           <Input
-                            id="reminder_days_before"
+                            id="early_reminder_months"
                             type="number"
                             min="1"
-                            max="30"
-                            value={formData.reminder_days_before || ''}
-                            onChange={(e) => handleIntegerInputChange('reminder_days_before', e.target.value)}
-                            placeholder="1"
+                            max="12"
+                            value={formData.early_reminder_months || ''}
+                            onChange={(e) => handleIntegerInputChange('early_reminder_months', e.target.value)}
+                            placeholder="2"
                             className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                           />
                           <p className="text-xs text-medium-gray">
-                            How many days before the appointment to send reminders
+                            First alert: How many months before each session (e.g., 2 months)
                           </p>
                         </div>
                         <div className="grid gap-2">
-                          <Label htmlFor="total_sessions" className="text-dark-gray font-semibold">Total Sessions</Label>
+                          <Label htmlFor="final_reminder_days" className="text-dark-gray font-semibold">Final Reminder (Days Before) *</Label>
                           <Input
-                            id="total_sessions"
+                            id="final_reminder_days"
                             type="number"
                             min="1"
-                            value={formData.total_sessions}
-                            placeholder="Auto-calculated"
-                            className="border-2 border-primary/20 bg-gray-50 text-gray-600 cursor-not-allowed h-11"
-                            readOnly
+                            max="30"
+                            value={formData.final_reminder_days || ''}
+                            onChange={(e) => handleIntegerInputChange('final_reminder_days', e.target.value)}
+                            placeholder="7"
+                            className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
                           />
                           <p className="text-xs text-medium-gray">
-                            Automatically calculated based on frequency and date range
+                            Second alert: How many days before each session (e.g., 7 days)
                           </p>
                         </div>
                       </div>

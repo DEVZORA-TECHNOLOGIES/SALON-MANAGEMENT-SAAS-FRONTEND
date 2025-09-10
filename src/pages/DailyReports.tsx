@@ -1,0 +1,715 @@
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarIcon, Download, Filter, DollarSign, Users, TrendingUp, CreditCard, Smartphone, Banknote, Receipt, BarChart3 } from "lucide-react";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+
+interface DailyReportData {
+  worker_id: string;
+  worker_name: string;
+  services: Array<{
+    id: string;
+    service_name: string;
+    amount: number;
+    payment_type: string;
+    commission_rate: number;
+    commission_amount: number;
+    customer_name: string;
+    time: string;
+  }>;
+  total_amount: number;
+  total_commission: number;
+  payment_breakdown: {
+    cash: number;
+    card: number;
+    mobile_money: number;
+    bank_transfer: number;
+    credit: number;
+    other: number;
+  };
+}
+
+interface ReportSummary {
+  total_services_amount: number;
+  total_commission: number;
+  total_cash: number;
+  payment_breakdown: {
+    cash: number;
+    card: number;
+    mobile_money: number;
+    bank_transfer: number;
+    credit: number;
+    other: number;
+  };
+  worker_count: number;
+  service_count: number;
+  total_expenses: number;
+  expenses: Array<{
+    id: string;
+    name: string;
+    amount: number;
+    category: string;
+  }>;
+}
+
+const DailyReports: React.FC = () => {
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [reportData, setReportData] = useState<DailyReportData[]>([]);
+  const [summary, setSummary] = useState<ReportSummary | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [filterWorker, setFilterWorker] = useState<string>("all");
+  const [filterPaymentType, setFilterPaymentType] = useState<string>("all");
+
+  const { user } = useAuth();
+  const { toast } = useToast();
+
+  // Fetch daily report data
+  const fetchDailyReport = async (date: Date) => {
+    if (!user) return;
+
+    setLoading(true);
+    try {
+      const startOfDay = new Date(date);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(date);
+      endOfDay.setHours(23, 59, 59, 999);
+
+      // Fetch services for the selected date
+      const { data: services, error } = await supabase
+        .from('services')
+        .select(`
+          id,
+          service_name,
+          service_price,
+          payment_type,
+          commission_rate,
+          date_time,
+          customers!inner(name),
+          workers(name, commission_rate)
+        `)
+        .gte('date_time', startOfDay.toISOString())
+        .lte('date_time', endOfDay.toISOString())
+        .eq('status', 'completed')
+        .order('date_time');
+
+      // Note: Periodic services are no longer included in daily reports
+      // Only individual session completions (which create service records) should appear
+
+      if (error) {
+        console.error('Error fetching services:', error);
+        toast({
+          title: "Error",
+          description: "Failed to fetch daily report data",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      console.log('Fetched services for daily report:', {
+        count: services?.length || 0,
+        date: date.toISOString().split('T')[0],
+        services: services?.map(s => ({
+          id: s.id,
+          name: s.service_name,
+          price: s.service_price,
+          worker: s.workers?.name || 'No worker',
+          dateTime: s.date_time
+        }))
+      });
+
+      // Check for session services specifically
+      const sessionServices = services?.filter(s => s.service_name.includes('Session'));
+      console.log('Session services found:', {
+        count: sessionServices?.length || 0,
+        services: sessionServices?.map(s => ({
+          id: s.id,
+          name: s.service_name,
+          price: s.service_price,
+          worker: s.workers?.name || 'No worker',
+          dateTime: s.date_time
+        }))
+      });
+
+      // Also check all services in the database for today (without joins)
+      const { data: allServicesToday, error: allServicesError } = await supabase
+        .from('services' as any)
+        .select('id, service_name, service_price, date_time, status, customer_id, staff_member_id')
+        .gte('date_time', startOfDay.toISOString())
+        .lte('date_time', endOfDay.toISOString())
+        .eq('status', 'completed')
+        .order('date_time');
+
+      // Check for ALL services in the database (not just today) to see what exists
+      const { data: allServices, error: allServicesError2 } = await supabase
+        .from('services' as any)
+        .select('id, service_name, service_price, date_time, status, customer_id, staff_member_id, created_at')
+        .eq('status', 'completed')
+        .order('created_at', { ascending: false })
+        .limit(10);
+        
+      if (allServicesError) {
+        console.error('Error fetching all services for today:', allServicesError);
+      } else {
+        console.log('All services in database for today:', {
+          count: allServicesToday?.length || 0,
+          services: allServicesToday?.map(s => ({
+            id: s.id,
+            name: s.service_name,
+            price: s.service_price,
+            dateTime: s.date_time,
+            customerId: s.customer_id,
+            staffId: s.staff_member_id
+          }))
+        });
+        
+        const sessionServicesInDB = allServicesToday?.filter(s => s.service_name.includes('Session'));
+        console.log('Session services in database:', {
+          count: sessionServicesInDB?.length || 0,
+          services: sessionServicesInDB
+        });
+      }
+
+      if (allServicesError2) {
+        console.error('Error fetching all services:', allServicesError2);
+      } else {
+        console.log('All services in database (last 10):', {
+          count: allServices?.length || 0,
+          services: allServices?.map(s => ({
+            id: s.id,
+            name: s.service_name,
+            price: s.service_price,
+            dateTime: s.date_time,
+            created: s.created_at,
+            customerId: s.customer_id,
+            staffId: s.staff_member_id,
+            isSessionService: s.service_name.includes('Session')
+          }))
+        });
+        
+        const allSessionServices = allServices?.filter(s => s.service_name.includes('Session'));
+        console.log('All session services in database:', {
+          count: allSessionServices?.length || 0,
+          services: allSessionServices
+        });
+      }
+
+
+
+      // Fetch expenses for the selected date
+      const { data: expenses, error: expensesError } = await supabase
+        .from('expenses')
+        .select('id, name, amount, category, created_at')
+        .gte('created_at', startOfDay.toISOString())
+        .lte('created_at', endOfDay.toISOString());
+
+      if (expensesError) {
+        console.error('Error fetching expenses:', expensesError);
+        // Don't fail the whole report for expenses error
+      }
+
+      // Process data to group by worker
+      const workerMap = new Map<string, DailyReportData>();
+      let totalServicesAmount = 0;
+      let totalCommission = 0;
+      let totalExpenses = 0;
+      const paymentBreakdown = {
+        cash: 0,
+        card: 0,
+        mobile_money: 0,
+        bank_transfer: 0,
+        credit: 0,
+        other: 0,
+      };
+
+      // Calculate total expenses
+      if (expenses) {
+        totalExpenses = expenses.reduce((sum, expense) => sum + (expense.amount || 0), 0);
+      }
+
+      // Process regular services
+      console.log('Processing services for daily report:', services?.length || 0, 'services');
+      services?.forEach(service => {
+        console.log('Processing service:', {
+          id: service.id,
+          name: service.service_name,
+          price: service.service_price,
+          worker: service.workers?.name || 'No worker assigned',
+          commissionRate: service.commission_rate
+        });
+        
+        const workerId = service.workers?.name || 'Unknown Worker';
+        const workerName = service.workers?.name || 'Unknown Worker';
+        // Use service commission rate, fallback to worker's default commission rate, then 0
+        const commissionRate = service.commission_rate ?? service.workers?.commission_rate ?? 0;
+        const commissionAmount = (service.service_price * commissionRate) / 100;
+        
+        // Commission calculation working correctly
+        
+        totalServicesAmount += service.service_price;
+        totalCommission += commissionAmount;
+
+        // Update payment breakdown
+        const paymentType = service.payment_type || 'cash';
+        if (paymentType in paymentBreakdown) {
+          paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        }
+
+        if (!workerMap.has(workerId)) {
+          workerMap.set(workerId, {
+            worker_id: workerId,
+            worker_name: workerName,
+            services: [],
+            total_amount: 0,
+            total_commission: 0,
+            payment_breakdown: {
+              cash: 0,
+              card: 0,
+              mobile_money: 0,
+              bank_transfer: 0,
+              credit: 0,
+              other: 0,
+            }
+          });
+        }
+
+        const workerData = workerMap.get(workerId)!;
+        workerData.services.push({
+          id: service.id,
+          service_name: service.service_name,
+          amount: service.service_price,
+          payment_type: paymentType,
+          commission_rate: commissionRate,
+          commission_amount: commissionAmount,
+          customer_name: service.customers?.name || 'Unknown Customer',
+          time: new Date(service.date_time).toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit',
+            hour12: true 
+          })
+        });
+
+        workerData.total_amount += service.service_price;
+        workerData.total_commission += commissionAmount;
+        workerData.payment_breakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        
+        // Worker commission accumulation working correctly
+      });
+
+      // Periodic services are no longer processed here
+      // Only individual session completions (which create service records) are included
+
+      const reportDataArray = Array.from(workerMap.values());
+      setReportData(reportDataArray);
+
+      // Calculate summary
+      const totalCash = paymentBreakdown.cash;
+      
+      // Daily report summary calculation working correctly
+      
+      setSummary({
+        total_services_amount: totalServicesAmount,
+        total_commission: totalCommission,
+        total_cash: totalCash,
+        payment_breakdown: paymentBreakdown,
+        worker_count: reportDataArray.length,
+        service_count: services?.length || 0,
+        total_expenses: totalExpenses,
+        expenses: expenses || [],
+      });
+
+    } catch (error) {
+      console.error('Error fetching daily report:', error);
+      toast({
+        title: "Error",
+        description: "Failed to fetch daily report data",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDailyReport(selectedDate);
+  }, [selectedDate, user]);
+
+  // Filter data based on selected filters
+  const filteredData = reportData.filter(worker => {
+    if (filterWorker !== "all" && worker.worker_name !== filterWorker) return false;
+    return true;
+  });
+
+  // Get unique workers for filter
+  const uniqueWorkers = Array.from(new Set(reportData.map(worker => worker.worker_name)));
+
+  // Format currency
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-UG', {
+      style: 'currency',
+      currency: 'UGX',
+      minimumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  // Get payment type icon
+  const getPaymentIcon = (type: string) => {
+    switch (type) {
+      case 'cash': return '💵';
+      case 'card': return '💳';
+      case 'mobile_money': return '📱';
+      case 'bank_transfer': return '🏦';
+      case 'credit': return '📋';
+      default: return '❓';
+    }
+  };
+
+  // Export to CSV
+  const exportToCSV = () => {
+    const csvData = [];
+    
+    // Add header
+    csvData.push(['Worker', 'Service', 'Customer', 'Amount', 'Payment Type', 'Commission Rate', 'Commission Amount', 'Time']);
+    
+    // Add data rows
+    filteredData.forEach(worker => {
+      worker.services.forEach(service => {
+        csvData.push([
+          worker.worker_name,
+          service.service_name,
+          service.customer_name,
+          service.amount.toString(),
+          service.payment_type,
+          `${service.commission_rate}%`,
+          service.commission_amount.toString(),
+          service.time
+        ]);
+      });
+    });
+    
+    // Convert to CSV string
+    const csvString = csvData.map(row => row.join(',')).join('\n');
+    
+    // Download file
+    const blob = new Blob([csvString], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `daily-report-${format(selectedDate, 'yyyy-MM-dd')}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6 p-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-primary">Daily Reports</h1>
+          <p className="text-medium-gray">Track daily service performance and payments</p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={exportToCSV} variant="outline" className="gap-2">
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {/* Date Selection and Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarIcon className="h-5 w-5 text-accent" />
+            Report Filters
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <Label>Select Date</Label>
+              <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !selectedDate && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={selectedDate}
+                    onSelect={(date) => {
+                      if (date) {
+                        setSelectedDate(date);
+                        setDatePickerOpen(false);
+                      }
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Filter by Worker</Label>
+              <Select value={filterWorker} onValueChange={setFilterWorker}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Workers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Workers</SelectItem>
+                  {uniqueWorkers.map(worker => (
+                    <SelectItem key={worker} value={worker}>{worker}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Filter by Payment Type</Label>
+              <Select value={filterPaymentType} onValueChange={setFilterPaymentType}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Payment Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Payment Types</SelectItem>
+                  <SelectItem value="cash">💵 Cash</SelectItem>
+                  <SelectItem value="card">💳 Card</SelectItem>
+                  <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                  <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                  <SelectItem value="credit">📋 Credit</SelectItem>
+                  <SelectItem value="other">❓ Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Summary Cards */}
+      {summary && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-5 w-5 text-accent" />
+                <div>
+                  <p className="text-sm text-medium-gray">Total Services</p>
+                  <p className="text-2xl font-bold text-primary">{formatCurrency(summary.total_services_amount)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-green-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Total Commission</p>
+                  <p className="text-2xl font-bold text-green-600">{formatCurrency(summary.total_commission)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-5 w-5 text-red-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Total Expenses</p>
+                  <p className="text-2xl font-bold text-red-600">{formatCurrency(summary.total_expenses)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-5 w-5 text-blue-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Net Profit</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {formatCurrency(summary.total_services_amount - summary.total_commission - summary.total_expenses)}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-purple-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Workers</p>
+                  <p className="text-2xl font-bold text-purple-600">{summary.worker_count}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Payment Breakdown */}
+      {summary && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-accent" />
+              Payment Breakdown
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+              {Object.entries(summary.payment_breakdown).map(([type, amount]) => (
+                <div key={type} className="text-center p-3 bg-primary/5 rounded-lg">
+                  <div className="text-2xl mb-1">{getPaymentIcon(type)}</div>
+                  <p className="text-sm text-medium-gray capitalize">{type.replace('_', ' ')}</p>
+                  <p className="font-bold text-primary">{formatCurrency(amount)}</p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Expenses Section */}
+      {summary && summary.expenses.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Receipt className="h-5 w-5 text-accent" />
+              Daily Expenses
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+                <span className="text-lg font-semibold text-red-700">Total Expenses</span>
+                <span className="text-2xl font-bold text-red-700">{formatCurrency(summary.total_expenses)}</span>
+              </div>
+              
+              <div className="grid gap-2">
+                {summary.expenses.map((expense) => (
+                  <div key={expense.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
+                    <div>
+                      <span className="font-medium">{expense.name}</span>
+                      {expense.category && (
+                        <Badge variant="outline" className="ml-2 text-xs">
+                          {expense.category}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="font-bold text-red-600">{formatCurrency(expense.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Detailed Report Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Filter className="h-5 w-5 text-accent" />
+            Daily Service Report - {format(selectedDate, "PPP")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent mx-auto"></div>
+              <p className="text-medium-gray mt-2">Loading report data...</p>
+            </div>
+          ) : filteredData.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-medium-gray">No services found for this date</p>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {filteredData.map((worker) => (
+                <div key={worker.worker_id} className="border border-primary/20 rounded-lg p-4">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-lg font-bold text-primary">{worker.worker_name}</h3>
+                    <div className="flex gap-4 text-sm">
+                      <span className="text-medium-gray">
+                        Total: <span className="font-bold text-primary">{formatCurrency(worker.total_amount)}</span>
+                      </span>
+                      <span className="text-medium-gray">
+                        Commission: <span className="font-bold text-green-600">{formatCurrency(worker.total_commission)}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Service</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Amount</TableHead>
+                        <TableHead>Payment</TableHead>
+                        <TableHead>Commission</TableHead>
+                        <TableHead>Time</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {worker.services.map((service) => (
+                        <TableRow key={service.id}>
+                          <TableCell className="font-medium">{service.service_name}</TableCell>
+                          <TableCell>{service.customer_name}</TableCell>
+                          <TableCell className="font-bold text-primary">{formatCurrency(service.amount)}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="gap-1">
+                              {getPaymentIcon(service.payment_type)} {service.payment_type.toUpperCase()}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <TrendingUp className="h-4 w-4 text-green-600" />
+                              <div className="text-sm">
+                                <div className="font-medium text-green-600">
+                                  +{formatCurrency(service.commission_amount)}
+                                </div>
+                                <div className="text-gray-500">({service.commission_rate}%)</div>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm text-gray-500">{service.time}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default DailyReports;

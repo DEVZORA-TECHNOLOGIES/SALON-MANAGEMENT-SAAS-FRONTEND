@@ -25,6 +25,9 @@ import { PageAccessControl } from "@/components/ui/PageAccessControl";
 import WorkerPayroll from "./pages/WorkerPayroll";
 import FinancialAnalytics from "./pages/FinancialAnalytics";
 import Expenses from "./pages/Expenses";
+import ServiceTemplates from "./pages/ServiceTemplates";
+import DailyReports from "./pages/DailyReports";
+import MonthlyReports from "./pages/MonthlyReports";
 
 const queryClient = new QueryClient();
 
@@ -107,6 +110,21 @@ function AppContent() {
               <Expenses />
             </PageAccessControl>
           } />
+            <Route path="/service-templates" element={
+              <PageAccessControl profile={profile} pageKey="service-templates">
+                <ServiceTemplates />
+              </PageAccessControl>
+            } />
+            <Route path="/daily-reports" element={
+              <PageAccessControl profile={profile} pageKey="daily-reports">
+                <DailyReports />
+              </PageAccessControl>
+            } />
+            <Route path="/monthly-reports" element={
+              <PageAccessControl profile={profile} pageKey="monthly-reports">
+                <MonthlyReports />
+              </PageAccessControl>
+            } />
           <Route path="/settings" element={
             <PageAccessControl profile={profile} pageKey="settings">
               <Settings />

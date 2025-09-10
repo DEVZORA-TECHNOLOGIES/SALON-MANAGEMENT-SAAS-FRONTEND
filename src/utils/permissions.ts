@@ -65,6 +65,8 @@ export const canAccessFeature = (profile: Profile | null, feature: string): bool
     
     // User-accessible features
     'services': ['admin', 'user'],
+    'service-templates': ['admin', 'user'],
+  'daily-reports': ['admin', 'user'],
     'customers': ['admin', 'user'],
     'inventory': ['admin', 'user'],
     'alerts': ['admin', 'user'],

@@ -15,7 +15,8 @@ export interface WorkerEarnings {
 export const updateWorkerEarnings = async (
   workerId: string,
   servicePrice: number,
-  serviceDate: string = new Date().toISOString()
+  serviceDate: string = new Date().toISOString(),
+  commissionRate?: number
 ) => {
   try {
     // Get worker details to check payment type and commission rate
@@ -32,8 +33,8 @@ export const updateWorkerEarnings = async (
       return { success: true, message: "Worker is on monthly salary - no commission calculated" };
     }
 
-    const commissionRate = worker.commission_rate || 6;
-    const commissionAmount = (servicePrice * commissionRate) / 100;
+    const finalCommissionRate = commissionRate || worker.commission_rate || 6;
+    const commissionAmount = (servicePrice * finalCommissionRate) / 100;
 
     // Calculate new totals
     const newTotalEarnings = (worker.total_earnings || 0) + commissionAmount;
@@ -64,7 +65,7 @@ export const updateWorkerEarnings = async (
 
     return {
       success: true,
-      message: `Commission calculated: ${commissionAmount.toFixed(2)} (${commissionRate}% of ${servicePrice})`,
+      message: `Commission calculated: ${commissionAmount.toFixed(2)} (${finalCommissionRate}% of ${servicePrice})`,
       data: {
         commissionAmount,
         newTotalEarnings,

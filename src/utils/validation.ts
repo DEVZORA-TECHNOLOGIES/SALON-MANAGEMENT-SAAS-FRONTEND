@@ -172,6 +172,18 @@ export const extendedServiceValidation = z.object({
     .refine((val) => val >= 0, "Commission rate must be positive")
     .refine((val) => val <= 100, "Commission rate cannot exceed 100%")
     .optional(),
+  payment_type: z.enum(['cash', 'card', 'mobile_money', 'bank_transfer', 'credit', 'other'], {
+    errorMap: () => ({ message: "Payment type must be one of: cash, card, mobile_money, bank_transfer, credit, other" })
+  }),
+  payment_reference: z.string()
+    .max(100, "Payment reference must be less than 100 characters")
+    .optional()
+    .or(z.literal("")),
+  payment_amount: z.union([z.string(), z.number()])
+    .transform((val) => typeof val === 'string' ? parseFloat(val) || 0 : val)
+    .refine((val) => val >= 0, "Payment amount must be positive")
+    .refine((val) => val <= 9999.99, "Payment amount must be less than 10,000")
+    .optional(),
 });
 
 // Inventory item validation schema

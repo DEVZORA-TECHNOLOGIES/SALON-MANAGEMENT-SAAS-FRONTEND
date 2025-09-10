@@ -79,7 +79,7 @@ export function PageAccessControl({
   }, [profile, pageKey]);
 
   const isDefaultUserPage = (pageKey: string): boolean => {
-    const defaultUserPages = ['services', 'periodic-services', 'customers', 'inventory', 'alerts', 'expenses'];
+    const defaultUserPages = ['services', 'service-templates', 'daily-reports', 'monthly-reports', 'periodic-services', 'customers', 'inventory', 'alerts', 'expenses'];
     return defaultUserPages.includes(pageKey);
   };
 

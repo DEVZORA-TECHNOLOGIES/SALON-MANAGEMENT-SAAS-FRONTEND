@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ interface DashboardStats {
   totalInventoryValue: number;
   criticalAlerts: number;
   todayRevenue: number;
+  pendingAppointments: number;
   recentActivities: Array<{
     id: string;
     type: string;
@@ -40,51 +41,14 @@ export default function Dashboard() {
     totalInventoryValue: 0,
     criticalAlerts: 0,
     todayRevenue: 0,
+    pendingAppointments: 0,
     recentActivities: [],
     totalActivities: 0
   });
   const [isLoading, setIsLoading] = useState(true);
   const [showAllActivities, setShowAllActivities] = useState(false);
 
-  useEffect(() => {
-    fetchDashboardStats();
-    
-    // Set up real-time subscription for updates
-    const subscription = supabase
-      .channel('dashboard_updates')
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'customers' 
-      }, () => fetchDashboardStats())
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'workers' 
-      }, () => fetchDashboardStats())
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'inventory_items' 
-      }, () => fetchDashboardStats())
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'alerts' 
-      }, () => fetchDashboardStats())
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'services' 
-      }, () => fetchDashboardStats())
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(subscription);
-    };
-  }, []);
-
-  const fetchDashboardStats = async () => {
+  const fetchDashboardStats = useCallback(async () => {
     try {
       // Fetch all stats in parallel
       const [
@@ -94,7 +58,9 @@ export default function Dashboard() {
         { data: alerts, error: alertsError },
         { data: recentCustomers, error: recentCustomersError },
         { data: recentTransactions, error: recentTransactionsError },
-        { data: todayServices, error: todayServicesError }
+        { data: todayServices, error: todayServicesError },
+        { data: periodicServices, error: periodicServicesError },
+        { data: sessions, error: sessionsError }
       ] = await Promise.all([
         supabase.from('customers').select('id'),
         supabase.from('workers').select('id'),
@@ -107,10 +73,14 @@ export default function Dashboard() {
           transaction_date,
           inventory_items(name)
         `).order('transaction_date', { ascending: false }).limit(2),
-        supabase.from('services').select('service_price, date_time').gte('date_time', new Date().toISOString().split('T')[0]).lt('date_time', new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0])
+        supabase.from('services').select('service_price, date_time').gte('date_time', new Date().toISOString().split('T')[0]).lt('date_time', new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0]),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        supabase.from('periodic_services' as any).select('id, status').eq('status', 'active'),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        supabase.from('sessions' as any).select('id, status, scheduled_date').eq('status', 'pending').gte('scheduled_date', new Date().toISOString().split('T')[0])
       ]);
 
-      if (customersError || workersError || inventoryError || alertsError || todayServicesError) {
+      if (customersError || workersError || inventoryError || alertsError || todayServicesError || periodicServicesError || sessionsError) {
         throw new Error('Failed to fetch dashboard data');
       }
 
@@ -131,6 +101,9 @@ export default function Dashboard() {
       const todayRevenue = todayServices?.reduce((total, service) => 
         total + (service.service_price || 0), 0
       ) || 0;
+
+      // Calculate pending appointments (sessions with pending status from today onwards)
+      const pendingAppointments = sessions?.length || 0;
 
       // Build recent activities
       const activities: Array<{
@@ -174,6 +147,7 @@ export default function Dashboard() {
         totalInventoryValue,
         criticalAlerts: criticalAlerts.length,
         todayRevenue,
+        pendingAppointments,
         recentActivities: activities,
         totalActivities: activities.length
       });
@@ -188,7 +162,55 @@ export default function Dashboard() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    fetchDashboardStats();
+    
+    // Set up real-time subscription for updates
+    const subscription = supabase
+      .channel('dashboard_updates')
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'customers' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'workers' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'inventory_items' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'alerts' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'services' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'periodic_services' 
+      }, () => fetchDashboardStats())
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public', 
+        table: 'sessions' 
+      }, () => fetchDashboardStats())
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(subscription);
+    };
+  }, [fetchDashboardStats]);
 
   const formatTimeAgo = (dateString: string): string => {
     const now = new Date();
@@ -480,11 +502,13 @@ export default function Dashboard() {
                   <p className="text-sm font-semibold text-dark-gray">Appointments</p>
                   <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold bg-accent/30 text-accent rounded-full border-2 border-accent/50">
                     <div className="w-2 h-2 bg-accent rounded-full animate-pulse"></div>
-                    Future Update
+                    Live
                   </span>
                 </div>
-                <p className="text-2xl font-bold text-accent">0</p>
-                <p className="text-xs text-dark-gray mt-1 font-semibold">Coming soon </p>
+                <p className="text-2xl font-bold text-accent">
+                  {isLoading ? "..." : stats.pendingAppointments}
+                </p>
+                <p className="text-xs text-dark-gray mt-1 font-semibold">Pending sessions</p>
               </div>
               <Calendar className="h-8 w-8 text-accent" />
             </div>

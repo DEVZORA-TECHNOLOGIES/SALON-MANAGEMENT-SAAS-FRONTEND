@@ -33,6 +33,11 @@ interface Service {
   created_by: string;
   created_at: string;
   commission_rate?: number | null;
+  payment_type?: string;
+  payment_reference?: string | null;
+  payment_status?: string;
+  payment_date?: string | null;
+  payment_amount?: number | null;
   customers?: { name: string; email: string; phone: string } | null;
   workers?: { name: string } | null;
 }
@@ -60,6 +65,7 @@ interface Customer {
 interface Worker {
   id: string;
   name: string;
+  commission_rate?: number;
 }
 
 interface InventoryItem {
@@ -84,11 +90,22 @@ interface ServiceProduct {
   total_price: number;
 }
 
+interface ServiceTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string | null;
+  price: number;
+  duration_minutes: number;
+  is_active: boolean;
+}
+
 export default function Services() {
   const [services, setServices] = useState<Service[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [serviceTemplates, setServiceTemplates] = useState<ServiceTemplate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -112,6 +129,9 @@ export default function Services() {
     date_time: new Date().toISOString().slice(0, 16),
     notes: "",
     commission_rate: 0,
+    payment_type: "cash",
+    payment_reference: "",
+    payment_amount: 0,
   });
 
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
@@ -124,6 +144,21 @@ export default function Services() {
   
   const { user } = useAuth();
   const { toast } = useToast();
+
+  // Handle service template selection
+  const handleServiceTemplateSelect = (templateId: string) => {
+    const template = serviceTemplates.find(t => t.id === templateId);
+    if (template) {
+      setFormData(prev => ({
+        ...prev,
+        service_name: template.name,
+        service_category: template.category,
+        service_price: template.price,
+        payment_amount: template.price, // Set payment amount to service price by default
+        commission_rate: 0 // Reset commission rate when template is selected
+      }));
+    }
+  };
 
   // Secure input handler with sanitization
   const handleInputChange = (field: keyof ExtendedServiceFormData, value: string | number) => {
@@ -158,24 +193,30 @@ export default function Services() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [servicesResponse, customersResponse, workersResponse, inventoryResponse] = await Promise.all([
+      const [servicesResponse, customersResponse, workersResponse, inventoryResponse, templatesResponse] = await Promise.all([
         supabase
           .from("services")
           .select(`
             *,
             customers:customer_id (name, email, phone),
-            workers:staff_member_id (name)
+            workers:staff_member_id (name, commission_rate)
           `)
           .order("created_at", { ascending: false }),
         supabase.from("customers").select("*").order("name"),
         supabase.from("workers").select("*").order("name"),
-        supabase.from("inventory_items").select("*").order("name")
+        supabase.from("inventory_items").select("*").order("name"),
+        supabase.from("service_templates").select("*").eq("is_active", true).order("name")
       ]);
 
       if (servicesResponse.error) throw servicesResponse.error;
       if (customersResponse.error) throw customersResponse.error;
       if (workersResponse.error) throw workersResponse.error;
       if (inventoryResponse.error) throw inventoryResponse.error;
+      if (templatesResponse.error) throw templatesResponse.error;
+
+      // Debug: Log service data to check commission rates
+      console.log('Services data:', servicesResponse.data);
+      console.log('Workers data:', workersResponse.data);
 
       // Transform the services data to match our interface
       const transformedServices = (servicesResponse.data || []).map(service => ({
@@ -186,6 +227,7 @@ export default function Services() {
       setServices(transformedServices);
       setCustomers(customersResponse.data || []);
       setWorkers(workersResponse.data || []);
+      setServiceTemplates(templatesResponse.data || []);
       
       // Handle inventory data with better error handling
       if (inventoryResponse.data && inventoryResponse.data.length > 0) {
@@ -306,7 +348,12 @@ export default function Services() {
         status: formData.status,
         date_time: formData.date_time,
         notes: formData.notes || null,
-        commission_rate: formData.commission_rate || null,
+        commission_rate: formData.commission_rate ?? null,
+        payment_type: formData.payment_type,
+        payment_reference: formData.payment_reference || null,
+        payment_amount: formData.payment_amount || formData.service_price,
+        payment_status: formData.status === 'completed' ? 'completed' : 'pending',
+        payment_date: formData.status === 'completed' ? new Date().toISOString() : null,
         created_by: user.id,
       };
 
@@ -398,7 +445,8 @@ export default function Services() {
             const result = await updateWorkerEarnings(
               formData.staff_member_id,
               formData.service_price,
-              formData.date_time
+              formData.date_time,
+              formData.commission_rate
             );
             
             if (result.success) {
@@ -492,6 +540,9 @@ export default function Services() {
       date_time: new Date().toISOString().slice(0, 16),
       notes: "",
       commission_rate: 0,
+      payment_type: "cash",
+      payment_reference: "",
+      payment_amount: 0,
     });
     setServiceProducts([]);
     setServiceExpenses([]);
@@ -650,6 +701,9 @@ export default function Services() {
         date_time: new Date(service.date_time).toISOString().slice(0, 16),
         notes: service.notes || "",
         commission_rate: service.commission_rate || 0,
+        payment_type: service.payment_type || "cash",
+        payment_reference: service.payment_reference || "",
+        payment_amount: service.payment_amount || service.service_price,
       });
       
       // Fetch existing service products and expenses
@@ -816,7 +870,7 @@ export default function Services() {
       // Update worker earnings if staff member is assigned
       if (service.staff_member_id) {
         try {
-          await updateWorkerEarnings(service.staff_member_id, service.service_price, service.date_time);
+          await updateWorkerEarnings(service.staff_member_id, service.service_price, service.date_time, service.commission_rate);
           console.log('Worker earnings updated');
         } catch (earningsError) {
           console.warn('Warning: Failed to update worker earnings:', earningsError);
@@ -1226,9 +1280,10 @@ export default function Services() {
                   <TableHead className="text-primary font-bold">Staff</TableHead>
                   <TableHead className="text-primary font-bold">Status</TableHead>
                   <TableHead className="text-primary font-bold">Date & Time</TableHead>
-                                      <TableHead className="text-primary font-bold">Price</TableHead>
-                    <TableHead className="text-primary font-bold">Commission Rate</TableHead>
-                    <TableHead className="text-primary font-bold text-right">Actions</TableHead>
+                  <TableHead className="text-primary font-bold">Price</TableHead>
+                  <TableHead className="text-primary font-bold">Payment</TableHead>
+                  <TableHead className="text-primary font-bold">Commission Rate</TableHead>
+                  <TableHead className="text-primary font-bold text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1270,11 +1325,51 @@ export default function Services() {
                       </div>
                     </TableCell>
                     <TableCell>
+                      <div className="flex flex-col gap-1">
+                        <Badge variant="outline" className="text-xs">
+                          {service.payment_type === 'cash' ? '💵 Cash' :
+                           service.payment_type === 'card' ? '💳 Card' :
+                           service.payment_type === 'mobile_money' ? '📱 Mobile Money' :
+                           service.payment_type === 'bank_transfer' ? '🏦 Bank Transfer' :
+                           service.payment_type === 'credit' ? '📋 Credit' :
+                           service.payment_type === 'other' ? '❓ Other' :
+                           '💵 Cash'}
+                        </Badge>
+                        {service.payment_reference && (
+                          <span className="text-xs text-gray-500 truncate" title={service.payment_reference}>
+                            {service.payment_reference}
+                          </span>
+                        )}
+                        {service.payment_amount && service.payment_amount !== service.service_price && (
+                          <span className="text-xs text-green-600 font-medium">
+                            Paid: {formatCurrency(service.payment_amount)}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex items-center gap-2">
-                        <TrendingUp className="h-4 w-4 text-medium-gray" />
-                        <span className="text-sm text-dark-gray font-medium">
-                          {service.commission_rate ? `${service.commission_rate}%` : 'Worker Default'}
-                        </span>
+                        <TrendingUp className="h-4 w-4 text-green-600" />
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium text-green-600">
+                            {service.commission_rate ? `${service.commission_rate}%` : `${service.workers?.commission_rate || 0}%`}
+                          </span>
+                          <span className="text-xs text-green-600 font-medium">
+                            +{(() => {
+                              const commissionRate = service.commission_rate ?? (service.workers?.commission_rate || 0);
+                              const commissionAmount = (service.service_price * commissionRate) / 100;
+                              console.log('Commission calculation:', {
+                                serviceId: service.id,
+                                servicePrice: service.service_price,
+                                serviceCommissionRate: service.commission_rate,
+                                workerCommissionRate: service.workers?.commission_rate,
+                                finalCommissionRate: commissionRate,
+                                commissionAmount
+                              });
+                              return formatCurrency(commissionAmount);
+                            })()}
+                          </span>
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
@@ -1702,15 +1797,33 @@ export default function Services() {
                     </div>
                     <div className="space-y-4">
               <div className="grid gap-2">
-                        <Label htmlFor="service_name" className="text-dark-gray font-semibold">Service Name *</Label>
-                <Input
-                  id="service_name"
-                  value={formData.service_name}
-                  onChange={(e) => handleInputChange('service_name', e.target.value)}
+                        <Label htmlFor="service_template" className="text-dark-gray font-semibold">Select Service *</Label>
+                <Select
+                  value={serviceTemplates.find(t => t.name === formData.service_name)?.id || ""}
+                  onValueChange={handleServiceTemplateSelect}
                   required
-                          placeholder="Enter service name"
-                          className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
-                />
+                >
+                  <SelectTrigger className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11">
+                    <SelectValue placeholder="Choose a service from catalog" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {serviceTemplates.map((template) => (
+                      <SelectItem key={template.id} value={template.id}>
+                        <div className="flex items-center justify-between w-full">
+                          <span>{template.name}</span>
+                          <span className="text-sm text-gray-500 ml-2">
+                            {formatCurrency(template.price)}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {serviceTemplates.length === 0 && (
+                  <p className="text-sm text-gray-500">
+                    No service templates available. <a href="/service-templates" className="text-primary hover:underline">Create service templates first</a>.
+                  </p>
+                )}
               </div>
               <div className="grid gap-2">
                         <Label htmlFor="service_category" className="text-dark-gray font-semibold">Category *</Label>
@@ -1736,6 +1849,65 @@ export default function Services() {
                           className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                 />
               </div>
+              
+              {/* Payment Information Section */}
+              <div className="border-t border-accent/20 pt-4 mt-4">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="p-2 bg-accent/10 rounded-lg">
+                    <DollarSign className="h-4 w-4 text-accent" />
+                  </div>
+                  <h4 className="text-lg font-bold text-accent">Payment Information</h4>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="payment_type" className="text-dark-gray font-semibold">Payment Type *</Label>
+                    <Select
+                      value={formData.payment_type}
+                      onValueChange={(value) => handleInputChange('payment_type', value)}
+                      required
+                    >
+                      <SelectTrigger className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11">
+                        <SelectValue placeholder="Select payment method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="cash">💵 Cash</SelectItem>
+                        <SelectItem value="card">💳 Card</SelectItem>
+                        <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                        <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                        <SelectItem value="credit">📋 Credit</SelectItem>
+                        <SelectItem value="other">❓ Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label htmlFor="payment_amount" className="text-dark-gray font-semibold">Amount Paid</Label>
+                    <Input
+                      id="payment_amount"
+                      type="number"
+                      step="0.01"
+                      value={formData.payment_amount}
+                      onChange={(e) => handleInputChange('payment_amount', parseFloat(e.target.value) || 0)}
+                      placeholder="0.00"
+                      className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                    />
+                    <p className="text-xs text-gray-500">Leave empty to use service price</p>
+                  </div>
+                  
+                  <div className="grid gap-2 md:col-span-2">
+                    <Label htmlFor="payment_reference" className="text-dark-gray font-semibold">Payment Reference</Label>
+                    <Input
+                      id="payment_reference"
+                      value={formData.payment_reference}
+                      onChange={(e) => handleInputChange('payment_reference', e.target.value)}
+                      placeholder="Transaction ID, receipt number, etc."
+                      className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                    />
+                    <p className="text-xs text-gray-500">Optional: Reference number for tracking payment</p>
+                  </div>
+                </div>
+              </div>
                 <div className="grid gap-2">
                         <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
                   <Input
@@ -1752,6 +1924,12 @@ export default function Services() {
                         <p className="text-xs text-medium-gray">
                     Custom commission rate for this service. If empty, uses worker's default rate.
                   </p>
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-green-600" />
+                    <span className="text-sm font-medium text-green-600">
+                      +{formatCurrency((formData.service_price * (formData.commission_rate ?? 0)) / 100)}
+                    </span>
+                  </div>
                       </div>
                 </div>
               </div>
@@ -1769,7 +1947,14 @@ export default function Services() {
                         <Label htmlFor="staff_member_id" className="text-dark-gray font-semibold">Staff Member</Label>
                   <Select
                     value={formData.staff_member_id}
-                    onValueChange={(value) => setFormData({ ...formData, staff_member_id: value })}
+                    onValueChange={(value) => {
+                      const selectedWorker = workers.find(worker => worker.id === value);
+                      setFormData(prev => ({
+                        ...prev,
+                        staff_member_id: value,
+                        commission_rate: selectedWorker?.commission_rate || 0
+                      }));
+                    }}
                   >
                           <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
                       <SelectValue placeholder="Select staff member (optional)" />

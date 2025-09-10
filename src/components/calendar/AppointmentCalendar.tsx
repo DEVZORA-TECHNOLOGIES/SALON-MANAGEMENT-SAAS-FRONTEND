@@ -11,9 +11,13 @@ interface PeriodicService {
   service_name: string;
   service_category: string;
   service_price: number;
-  appointment_datetime: string;
-  service_duration_minutes: number;
+  appointment_datetime?: string;
+  service_duration_minutes?: number;
   status: 'active' | 'paused' | 'completed' | 'cancelled';
+  session_dates?: string[];
+  total_sessions?: number;
+  completed_sessions?: number;
+  next_appointment?: string;
   customer?: {
     id: string;
     name: string;
@@ -23,17 +27,37 @@ interface PeriodicService {
     id: string;
     name: string;
   };
+  workers?: {
+    id: string;
+    name: string;
+  };
   is_conflict?: boolean;
   conflict_reason?: string;
 }
 
+interface ServiceSession {
+  id: string;
+  periodic_service_id: string;
+  session_number: number;
+  scheduled_date: string;
+  status: 'pending' | 'completed' | 'missed' | 'cancelled';
+  completed_at: string | null;
+  notes: string | null;
+  created_at: string;
+  assigned_staff?: {
+    id: string;
+    name: string;
+  };
+}
+
 interface AppointmentCalendarProps {
   services: PeriodicService[];
+  sessions?: ServiceSession[];
   onServiceClick?: (service: PeriodicService) => void;
   onDateClick?: (date: Date) => void;
 }
 
-export function AppointmentCalendar({ services, onServiceClick, onDateClick }: AppointmentCalendarProps) {
+export function AppointmentCalendar({ services, sessions = [], onServiceClick, onDateClick }: AppointmentCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
 
   // Generate calendar days for current month
@@ -57,10 +81,11 @@ export function AppointmentCalendar({ services, onServiceClick, onDateClick }: A
     return days;
   }, [currentDate]);
 
-  // Group services by date
+  // Group services by date - now uses actual session records for accurate dates
   const servicesByDate = useMemo(() => {
     const grouped: { [key: string]: PeriodicService[] } = {};
     
+    // First, handle old appointment_datetime field
     services.forEach(service => {
       if (service.appointment_datetime) {
         const date = new Date(service.appointment_datetime);
@@ -69,17 +94,44 @@ export function AppointmentCalendar({ services, onServiceClick, onDateClick }: A
         if (!grouped[dateKey]) {
           grouped[dateKey] = [];
         }
-        grouped[dateKey].push(service);
+        if (!grouped[dateKey].find(s => s.id === service.id)) {
+          grouped[dateKey].push(service);
+        }
+      }
+    });
+    
+    // Then, handle sessions - use actual session records for accurate dates
+    sessions.forEach(session => {
+      const service = services.find(s => s.id === session.periodic_service_id);
+      if (service) {
+        const dateKey = session.scheduled_date;
+        
+        if (!grouped[dateKey]) {
+          grouped[dateKey] = [];
+        }
+        // Only add if not already added
+        if (!grouped[dateKey].find(s => s.id === service.id)) {
+          grouped[dateKey].push(service);
+        }
       }
     });
     
     return grouped;
-  }, [services]);
+  }, [services, sessions]);
 
   // Get services for a specific date
   const getServicesForDate = (date: Date) => {
     const dateKey = date.toISOString().split('T')[0];
     return servicesByDate[dateKey] || [];
+  };
+
+  // Get session details for a specific date and service
+  const getSessionsForDateAndService = (date: Date, service: PeriodicService) => {
+    const dateKey = date.toISOString().split('T')[0];
+    return sessions.filter(session => 
+      session.periodic_service_id === service.id && 
+      session.scheduled_date === dateKey
+    );
   };
 
   // Navigate months
@@ -111,6 +163,22 @@ export function AppointmentCalendar({ services, onServiceClick, onDateClick }: A
         return 'bg-gradient-to-r from-yellow-50 to-yellow-100 text-yellow-800 border-yellow-200 shadow-sm';
       case 'completed':
         return 'bg-gradient-to-r from-blue-50 to-blue-100 text-blue-800 border-blue-200 shadow-sm';
+      case 'cancelled':
+        return 'bg-gradient-to-r from-gray-50 to-gray-100 text-gray-800 border-gray-200 shadow-sm';
+      default:
+        return 'bg-gradient-to-r from-gray-50 to-gray-100 text-gray-800 border-gray-200 shadow-sm';
+    }
+  };
+
+  // Get session status badge color (different from service status)
+  const getSessionStatusBadgeColor = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return 'bg-gradient-to-r from-blue-50 to-blue-100 text-blue-800 border-blue-200 shadow-sm';
+      case 'pending':
+        return 'bg-gradient-to-r from-yellow-50 to-yellow-100 text-yellow-800 border-yellow-200 shadow-sm';
+      case 'missed':
+        return 'bg-gradient-to-r from-red-50 to-red-100 text-red-800 border-red-200 shadow-sm';
       case 'cancelled':
         return 'bg-gradient-to-r from-gray-50 to-gray-100 text-gray-800 border-gray-200 shadow-sm';
       default:
@@ -214,37 +282,73 @@ export function AppointmentCalendar({ services, onServiceClick, onDateClick }: A
                   {/* Services for this day - only show if there are appointments */}
                   {hasAppointments && (
                     <div className="space-y-1">
-                      {dayServices.slice(0, 2).map(service => (
-                        <div
-                          key={service.id}
-                          className={`
-                            text-xs p-1 sm:p-2 rounded-lg cursor-pointer transition-all duration-200 hover:shadow-md border
-                            ${getStatusBadgeColor(service.status, service.is_conflict)}
-                          `}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onServiceClick?.(service);
-                          }}
-                        >
-                          <div className="flex items-center gap-1 mb-1">
-                            <Clock className="h-2 w-2 sm:h-3 sm:w-3" />
-                            <span className="font-medium text-xs">{formatTime(service.appointment_datetime)}</span>
-                            {service.is_conflict && (
-                              <AlertTriangle className="h-2 w-2 sm:h-3 sm:w-3 text-red-600 ml-auto" />
-                            )}
-                          </div>
-                          <div className="truncate font-semibold text-xs">{service.service_name}</div>
-                          <div className="truncate text-xs opacity-75 hidden sm:block">
-                            {service.customer?.name || 'Unknown Customer'}
-                          </div>
-                          {service.assigned_staff && (
-                            <div className="flex items-center gap-1 mt-1 hidden sm:flex">
-                              <User className="h-2 w-2" />
-                              <span className="text-xs opacity-75">{service.assigned_staff.name}</span>
+                      {dayServices.slice(0, 2).map(service => {
+                        const serviceSessions = getSessionsForDateAndService(date, service);
+                        const hasSessions = serviceSessions.length > 0;
+                        
+                        // Debug: Log worker data
+                        console.log('Service worker data:', {
+                          serviceId: service.id,
+                          serviceName: service.service_name,
+                          workers: service.workers,
+                          assigned_staff: service.assigned_staff
+                        });
+                        
+                        return (
+                          <div
+                            key={service.id}
+                            className={`
+                              text-xs p-1 sm:p-2 rounded-lg cursor-pointer transition-all duration-200 hover:shadow-md border
+                              ${getStatusBadgeColor(service.status, service.is_conflict)}
+                            `}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onServiceClick?.(service);
+                            }}
+                          >
+                            <div className="flex items-center gap-1 mb-1">
+                              <Clock className="h-2 w-2 sm:h-3 sm:w-3" />
+                              {hasSessions ? (
+                                <span className="font-medium text-xs">
+                                  Session {serviceSessions[0].session_number}
+                                  {service.total_sessions && ` of ${service.total_sessions}`}
+                                </span>
+                              ) : service.appointment_datetime ? (
+                                <span className="font-medium text-xs">{formatTime(service.appointment_datetime)}</span>
+                              ) : (
+                                <span className="font-medium text-xs">Scheduled</span>
+                              )}
+                              {service.is_conflict && (
+                                <AlertTriangle className="h-2 w-2 sm:h-3 sm:w-3 text-red-600 ml-auto" />
+                              )}
                             </div>
-                          )}
-                        </div>
-                      ))}
+                            <div className="truncate font-semibold text-xs">{service.service_name}</div>
+                            <div className="truncate text-xs opacity-75">
+                              {service.customer?.name || 'Unknown Customer'}
+                            </div>
+                            {hasSessions && (
+                              <div className="flex items-center gap-1 mt-1">
+                                <Badge 
+                                  variant="outline" 
+                                  className={`text-xs ${getSessionStatusBadgeColor(serviceSessions[0].status)}`}
+                                >
+                                  {serviceSessions[0].status.charAt(0).toUpperCase() + serviceSessions[0].status.slice(1)}
+                                </Badge>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1 mt-1">
+                              <User className="h-2 w-2 text-gray-600" />
+                              <span className={`text-xs font-medium ${
+                                (service.workers?.name || service.assigned_staff?.name || serviceSessions[0]?.assigned_staff?.name) 
+                                  ? 'text-gray-700' 
+                                  : 'text-gray-500 italic'
+                              }`}>
+                                {service.workers?.name || service.assigned_staff?.name || serviceSessions[0]?.assigned_staff?.name || 'No worker assigned'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                       
                       {dayServices.length > 2 && (
                         <div className="text-xs text-gray-500 text-center py-1 bg-gray-50 rounded-lg">
@@ -276,20 +380,20 @@ export function AppointmentCalendar({ services, onServiceClick, onDateClick }: A
             </h4>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 bg-gradient-to-r from-green-400 to-green-500 rounded-full shadow-sm"></div>
-                <span className="text-sm font-medium text-gray-700">Active</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-4 h-4 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-full shadow-sm"></div>
-                <span className="text-sm font-medium text-gray-700">Paused</span>
-              </div>
-              <div className="flex items-center gap-2">
                 <div className="w-4 h-4 bg-gradient-to-r from-blue-400 to-blue-500 rounded-full shadow-sm"></div>
                 <span className="text-sm font-medium text-gray-700">Completed</span>
               </div>
               <div className="flex items-center gap-2">
+                <div className="w-4 h-4 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-full shadow-sm"></div>
+                <span className="text-sm font-medium text-gray-700">Pending</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <div className="w-4 h-4 bg-gradient-to-r from-red-400 to-red-500 rounded-full shadow-sm"></div>
-                <span className="text-sm font-medium text-gray-700">Conflict</span>
+                <span className="text-sm font-medium text-gray-700">Missed</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 bg-gradient-to-r from-gray-400 to-gray-500 rounded-full shadow-sm"></div>
+                <span className="text-sm font-medium text-gray-700">Cancelled</span>
               </div>
             </div>
           </div>
