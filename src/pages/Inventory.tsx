@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard, Users, User } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Package, AlertTriangle, TrendingUp, TrendingDown, Box, DollarSign, Calendar, Tag, BarChart3, Receipt, RefreshCw, ShoppingCart, X, Minus, CreditCard, Users, User, Clock, Check } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +112,21 @@ interface Cart {
   itemCount: number;
 }
 
+// Usage tracking interfaces
+interface UsageItem {
+  id: string;
+  item_id: string;
+  quantity_in_use: number;
+  customer_name: string | null;
+  service_name: string | null;
+  worker_id: string | null;
+  started_at: string;
+  finished_at: string | null;
+  notes: string | null;
+  item_name: string;
+  worker_name?: string;
+}
+
 export default function Inventory() {
   // Add CSS animations for cart
   useEffect(() => {
@@ -221,6 +236,19 @@ export default function Inventory() {
   const [selectedSalesTransaction, setSelectedSalesTransaction] = useState<SalesTransaction | null>(null);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   
+  // Usage tracking state
+  const [usageItems, setUsageItems] = useState<UsageItem[]>([]);
+  const [isUsageDialogOpen, setIsUsageDialogOpen] = useState(false);
+  const [selectedUsageItem, setSelectedUsageItem] = useState<UsageItem | null>(null);
+  const [usageFormData, setUsageFormData] = useState({
+    item_id: "",
+    quantity_in_use: 1,
+    customer_name: "",
+    service_name: "",
+    worker_id: "",
+    notes: ""
+  });
+  
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -287,7 +315,7 @@ export default function Inventory() {
     try {
       console.log("🔄 Fetching inventory data...");
       
-      const [itemsResponse, categoriesResponse, transactionsResponse, salesResponse] = await Promise.all([
+      const [itemsResponse, categoriesResponse, transactionsResponse, salesResponse, usageResponse] = await Promise.all([
         supabase.from("inventory_items").select("*").order("created_at", { ascending: false }),
         supabase.from("inventory_categories").select("*").order("name"),
         supabase.from("inventory_transactions").select(`
@@ -297,7 +325,12 @@ export default function Inventory() {
         (supabase as unknown as { from: (table: string) => { select: (columns: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: SalesTransaction[] | null; error: unknown }> } } } }).from("sales_transactions").select(`
           *,
           sales_items(*)
-        `).order("created_at", { ascending: false }).limit(100)
+        `).order("created_at", { ascending: false }).limit(100),
+        (supabase as any).from("inventory_usage").select(`
+          *,
+          inventory_items(id, name),
+          workers(id, name)
+        `).is("finished_at", null).order("started_at", { ascending: false })
       ]);
 
       // Debug logging
@@ -306,6 +339,7 @@ export default function Inventory() {
       console.log("Categories:", categoriesResponse.data?.length || 0, "categories");
       console.log("Transactions:", transactionsResponse.data?.length || 0, "transactions");
       console.log("Sales:", salesResponse.data?.length || 0, "sales");
+      console.log("Usage:", usageResponse.data?.length || 0, "usage items");
 
       if (itemsResponse.error) {
         console.error("❌ Items error:", itemsResponse.error);
@@ -323,11 +357,23 @@ export default function Inventory() {
         console.error("❌ Sales error:", salesResponse.error);
         throw salesResponse.error;
       }
+      if (usageResponse.error) {
+        console.error("❌ Usage error:", usageResponse.error);
+        throw usageResponse.error;
+      }
 
       setItems(itemsResponse.data || []);
       setCategories(categoriesResponse.data || []);
       setTransactions(transactionsResponse.data || []);
       setSalesTransactions(salesResponse.data || []);
+      
+      // Transform usage data to include item and worker names
+      const transformedUsageItems: UsageItem[] = (usageResponse.data || []).map((item: any) => ({
+        ...item,
+        item_name: item.inventory_items?.name || 'Unknown Item',
+        worker_name: item.workers?.name || 'Unknown Worker'
+      }));
+      setUsageItems(transformedUsageItems);
       
       console.log("✅ Data loaded successfully");
     } catch (error) {
@@ -1015,6 +1061,190 @@ export default function Inventory() {
     }
   };
 
+  // Usage tracking functions
+  const handleStartUsage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    try {
+      // Check if item has enough stock
+      const selectedItem = items.find(item => item.id === usageFormData.item_id);
+      if (!selectedItem) {
+        toast({
+          title: "Error",
+          description: "Selected item not found",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (selectedItem.current_stock < usageFormData.quantity_in_use) {
+        toast({
+          title: "Insufficient Stock",
+          description: `Only ${selectedItem.current_stock} items available in stock`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Start a transaction to update both inventory and usage
+      const { data: usageData, error: usageError } = await (supabase as any)
+        .from('inventory_usage')
+        .insert({
+          item_id: usageFormData.item_id,
+          quantity_in_use: usageFormData.quantity_in_use,
+          customer_name: usageFormData.customer_name || null,
+          service_name: usageFormData.service_name || null,
+          worker_id: usageFormData.worker_id || null,
+          notes: usageFormData.notes || null,
+          created_by: user.id
+        })
+        .select()
+        .single();
+
+      if (usageError) throw usageError;
+
+      // Update inventory stock
+      const { error: stockError } = await supabase
+        .from('inventory_items')
+        .update({
+          current_stock: selectedItem.current_stock - usageFormData.quantity_in_use,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', usageFormData.item_id);
+
+      if (stockError) throw stockError;
+
+      // Create inventory transaction record
+      const { error: transactionError } = await supabase
+        .from('inventory_transactions')
+        .insert({
+          item_id: usageFormData.item_id,
+          transaction_type: 'stock_out',
+          quantity: usageFormData.quantity_in_use,
+          unit_price: selectedItem.unit_price,
+          total_amount: selectedItem.unit_price * usageFormData.quantity_in_use,
+          reason: `Moved to usage tracking - ${usageFormData.customer_name ? `Customer: ${usageFormData.customer_name}` : 'General usage'}`,
+          created_by: user.id
+        });
+
+      if (transactionError) throw transactionError;
+
+      toast({
+        title: "Item Marked as In Use",
+        description: `${usageFormData.quantity_in_use} ${selectedItem.name} moved to usage tracking`,
+      });
+
+      // Reset form and close dialog
+      setUsageFormData({
+        item_id: "",
+        quantity_in_use: 1,
+        customer_name: "",
+        service_name: "",
+        worker_id: "",
+        notes: ""
+      });
+      setIsUsageDialogOpen(false);
+      fetchData();
+    } catch (error) {
+      console.error("Error starting usage:", error);
+      toast({
+        title: "Error",
+        description: "Failed to mark item as in use",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleFinishUsage = async (usageId: string) => {
+    if (!confirm("Mark this item as finished? It will be removed from usage tracking and stock will be restored.")) return;
+
+    try {
+      // Get the usage item details first
+      const { data: usageItem, error: fetchError } = await (supabase as any)
+        .from('inventory_usage')
+        .select(`
+          *,
+          inventory_items(id, name, current_stock, unit_price)
+        `)
+        .eq('id', usageId)
+        .single();
+
+      if (fetchError) throw fetchError;
+
+      // Mark as finished
+      const { error: finishError } = await (supabase as any)
+        .from('inventory_usage')
+        .update({ finished_at: new Date().toISOString() })
+        .eq('id', usageId);
+
+      if (finishError) throw finishError;
+
+      // Restore stock count
+      const { error: stockError } = await supabase
+        .from('inventory_items')
+        .update({
+          current_stock: usageItem.inventory_items.current_stock + usageItem.quantity_in_use,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', usageItem.item_id);
+
+      if (stockError) throw stockError;
+
+      // Create inventory transaction record for stock restoration
+      const { error: transactionError } = await supabase
+        .from('inventory_transactions')
+        .insert({
+          item_id: usageItem.item_id,
+          transaction_type: 'stock_in',
+          quantity: usageItem.quantity_in_use,
+          unit_price: usageItem.inventory_items.unit_price,
+          total_amount: usageItem.inventory_items.unit_price * usageItem.quantity_in_use,
+          reason: `Restored from usage tracking - ${usageItem.customer_name ? `Customer: ${usageItem.customer_name}` : 'General usage'}`,
+          created_by: user?.id
+        });
+
+      if (transactionError) throw transactionError;
+
+      toast({
+        title: "Item Finished",
+        description: `${usageItem.quantity_in_use} ${usageItem.inventory_items.name} restored to stock`,
+      });
+
+      fetchData();
+    } catch (error) {
+      console.error("Error finishing usage:", error);
+      toast({
+        title: "Error",
+        description: "Failed to mark item as finished",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const openUsageDialog = (item?: InventoryItem) => {
+    if (item) {
+      setUsageFormData({
+        item_id: item.id,
+        quantity_in_use: 1,
+        customer_name: "",
+        service_name: "",
+        worker_id: "",
+        notes: ""
+      });
+    } else {
+      setUsageFormData({
+        item_id: "",
+        quantity_in_use: 1,
+        customer_name: "",
+        service_name: "",
+        worker_id: "",
+        notes: ""
+      });
+    }
+    setIsUsageDialogOpen(true);
+  };
+
   const filteredItems = items.filter((item) =>
     item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (item.supplier && item.supplier.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -1157,7 +1387,7 @@ export default function Inventory() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 bg-gradient-to-r from-cream to-light-cream p-2 border-2 border-cream/50 shadow-lg rounded-lg">
+        <TabsList className="grid w-full grid-cols-4 bg-gradient-to-r from-cream to-light-cream p-2 border-2 border-cream/50 shadow-lg rounded-lg">
           <TabsTrigger 
             value="inventory" 
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
@@ -1178,6 +1408,13 @@ export default function Inventory() {
           >
             <BarChart3 className="mr-2 h-5 w-5" />
             <span className="font-semibold">Transactions</span>
+          </TabsTrigger>
+          <TabsTrigger 
+            value="usage" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
+          >
+            <Clock className="mr-2 h-5 w-5" />
+            <span className="font-semibold">Usage</span>
           </TabsTrigger>
         </TabsList>
 
@@ -1260,6 +1497,16 @@ export default function Inventory() {
                             <div className="text-xs text-medium-gray">
                               Min: {item.min_stock_level}
                             </div>
+                            {(() => {
+                              const inUseCount = usageItems
+                                .filter(usage => usage.item_id === item.id)
+                                .reduce((total, usage) => total + usage.quantity_in_use, 0);
+                              return inUseCount > 0 ? (
+                                <div className="text-xs text-primary font-medium">
+                                  In Use: {inUseCount}
+                                </div>
+                              ) : null;
+                            })()}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -1304,6 +1551,16 @@ export default function Inventory() {
                               className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20"
                             >
                               <Package className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openUsageDialog(item)}
+                              disabled={item.current_stock <= 0}
+                              className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={item.current_stock <= 0 ? "Out of Stock" : "Mark as In Use"}
+                            >
+                              <Clock className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="ghost"
@@ -1415,6 +1672,17 @@ export default function Inventory() {
                           <span className="text-medium-gray">Stock:</span>
                           <span className="font-medium text-dark-gray">{item.current_stock}</span>
                         </div>
+                        {(() => {
+                          const inUseCount = usageItems
+                            .filter(usage => usage.item_id === item.id)
+                            .reduce((total, usage) => total + usage.quantity_in_use, 0);
+                          return inUseCount > 0 ? (
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-primary">In Use:</span>
+                              <span className="font-medium text-primary">{inUseCount}</span>
+                            </div>
+                          ) : null;
+                        })()}
                         {item.expiry_date && (
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-medium-gray">Expires:</span>
@@ -1423,7 +1691,8 @@ export default function Inventory() {
                         )}
                       </div>
                       
-                      {/* Add to Cart Button */}
+                      {/* Action Buttons */}
+                      <div className="space-y-2">
                       <Button
                         onClick={() => addToCart(item)}
                         disabled={item.current_stock <= 0}
@@ -1433,6 +1702,17 @@ export default function Inventory() {
                         <ShoppingCart className="mr-1 h-3 w-3" />
                         {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
                       </Button>
+                        <Button
+                          onClick={() => openUsageDialog(item)}
+                          disabled={item.current_stock <= 0}
+                          size="sm"
+                          variant="outline"
+                          className="w-full border-primary/20 text-primary hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium py-2 h-8"
+                        >
+                          <Clock className="mr-1 h-3 w-3" />
+                          Mark as In Use
+                        </Button>
+                      </div>
                     </div>
                   ))}
                   
@@ -1683,6 +1963,115 @@ export default function Inventory() {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="usage" className="mt-6">
+          <Card className="border-2 border-primary/20 shadow-xl bg-gradient-to-br from-pure-white to-primary/8">
+            <CardHeader className="bg-gradient-to-r from-primary/15 to-accent/15 border-b-2 border-primary/30 shadow-md">
+              <CardTitle className="text-primary font-bold text-2xl flex items-center gap-3">
+                <Clock className="h-6 w-6" />
+                Inventory Usage Tracking
+              </CardTitle>
+              <CardDescription className="text-dark-gray font-semibold text-base">
+                Track items currently in use for customer services
+              </CardDescription>
+              <div className="flex items-center justify-between mt-4">
+                <div className="flex items-center space-x-2 bg-primary/10 px-3 py-2 rounded-lg border-2 border-primary/20">
+                  <Search className="h-5 w-5 text-primary" />
+                  <Input
+                    placeholder="Search usage items..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
+                  />
+                </div>
+                <Button
+                  onClick={() => openUsageDialog()}
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Mark Item as In Use
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              {usageItems.length === 0 ? (
+                <div className="text-center py-8">
+                  <Clock className="h-16 w-16 text-primary/50 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold text-dark-gray mb-2">No Items in Use</h3>
+                  <p className="text-gray-600 mb-4">
+                    No inventory items are currently marked as in use.
+                  </p>
+                  <Button
+                    onClick={() => openUsageDialog()}
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Mark First Item as In Use
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {usageItems.map((usageItem) => (
+                    <Card key={usageItem.id} className="border-2 border-primary/20 shadow-lg hover:shadow-xl transition-all duration-200">
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h3 className="font-bold text-lg text-primary">{usageItem.item_name}</h3>
+                              <span className="bg-primary/20 text-primary px-2 py-1 rounded-full text-sm font-semibold">
+                                Qty: {usageItem.quantity_in_use}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-600">
+                              {usageItem.customer_name && (
+                                <div className="flex items-center gap-2">
+                                  <User className="h-4 w-4" />
+                                  <span><strong>Customer:</strong> {usageItem.customer_name}</span>
+                                </div>
+                              )}
+                              {usageItem.service_name && (
+                                <div className="flex items-center gap-2">
+                                  <Tag className="h-4 w-4" />
+                                  <span><strong>Service:</strong> {usageItem.service_name}</span>
+                                </div>
+                              )}
+                              {usageItem.worker_name && (
+                                <div className="flex items-center gap-2">
+                                  <Users className="h-4 w-4" />
+                                  <span><strong>Worker:</strong> {usageItem.worker_name}</span>
+                                </div>
+                              )}
+                              <div className="flex items-center gap-2">
+                                <Calendar className="h-4 w-4" />
+                                <span><strong>Started:</strong> {new Date(usageItem.started_at).toLocaleString()}</span>
+                              </div>
+                            </div>
+                            {usageItem.notes && (
+                              <div className="mt-2 p-2 bg-gray-50 rounded-lg">
+                                <p className="text-sm text-gray-700"><strong>Notes:</strong> {usageItem.notes}</p>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2 ml-4">
+                            <Button
+                              onClick={() => handleFinishUsage(usageItem.id)}
+                              variant="outline"
+                              size="sm"
+                              className="text-green-600 border-green-600 hover:bg-green-50"
+                            >
+                              <Check className="mr-2 h-4 w-4" />
+                              Mark Finished
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
               )}
             </CardContent>
@@ -2459,6 +2848,134 @@ export default function Inventory() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Usage Dialog */}
+      {isUsageDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsUsageDialogOpen(false)}
+          />
+          
+          {/* Dialog Panel */}
+          <div className="relative ml-auto h-full w-full max-w-md bg-white shadow-2xl border-l-2 border-primary/30">
+            <div className="flex h-full flex-col">
+              {/* Header */}
+              <div className="flex items-center justify-between border-b-2 border-primary/20 bg-gradient-to-r from-primary/10 to-accent/10 px-6 py-4">
+                <h2 className="text-xl font-bold text-primary">Mark Item as In Use</h2>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsUsageDialogOpen(false)}
+                  className="h-8 w-8 p-0 hover:bg-primary/10"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+
+              {/* Form */}
+              <form onSubmit={handleStartUsage} className="flex-1 overflow-y-auto p-6">
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="item_id" className="text-sm font-semibold text-dark-gray">
+                      Select Item *
+                    </Label>
+                    <Select
+                      value={usageFormData.item_id}
+                      onValueChange={(value) => setUsageFormData(prev => ({ ...prev, item_id: value }))}
+                    >
+                      <SelectTrigger className="mt-1 border-2 border-primary/20 focus:border-primary">
+                        <SelectValue placeholder="Choose an item" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {items.map((item) => (
+                          <SelectItem key={item.id} value={item.id}>
+                            {item.name} (Stock: {item.current_stock})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="quantity_in_use" className="text-sm font-semibold text-dark-gray">
+                      Quantity in Use
+                    </Label>
+                    <Input
+                      id="quantity_in_use"
+                      type="number"
+                      min="1"
+                      value={usageFormData.quantity_in_use}
+                      onChange={(e) => setUsageFormData(prev => ({ ...prev, quantity_in_use: parseInt(e.target.value) || 1 }))}
+                      className="mt-1 border-2 border-primary/20 focus:border-primary"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="customer_name" className="text-sm font-semibold text-dark-gray">
+                      Customer Name
+                    </Label>
+                    <Input
+                      id="customer_name"
+                      value={usageFormData.customer_name}
+                      onChange={(e) => setUsageFormData(prev => ({ ...prev, customer_name: e.target.value }))}
+                      placeholder="Enter customer name (optional)"
+                      className="mt-1 border-2 border-primary/20 focus:border-primary"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="service_name" className="text-sm font-semibold text-dark-gray">
+                      Service Name
+                    </Label>
+                    <Input
+                      id="service_name"
+                      value={usageFormData.service_name}
+                      onChange={(e) => setUsageFormData(prev => ({ ...prev, service_name: e.target.value }))}
+                      placeholder="Enter service name (optional)"
+                      className="mt-1 border-2 border-primary/20 focus:border-primary"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="notes" className="text-sm font-semibold text-dark-gray">
+                      Notes
+                    </Label>
+                    <Input
+                      id="notes"
+                      value={usageFormData.notes}
+                      onChange={(e) => setUsageFormData(prev => ({ ...prev, notes: e.target.value }))}
+                      placeholder="Add any notes (optional)"
+                      className="mt-1 border-2 border-primary/20 focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex space-x-3 pt-6 border-t-2 border-primary/20 mt-6">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsUsageDialogOpen(false)}
+                    className="flex-1 border-2 border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-gray-400 h-11"
+                  >
+                    <X className="mr-2 h-4 w-4" />
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold h-11 shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    <Clock className="mr-2 h-4 w-4" />
+                    Mark as In Use
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
