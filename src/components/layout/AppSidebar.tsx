@@ -52,7 +52,7 @@ const allMenuItems = [
 ];
 
 const adminItems = [
-  { title: "Admin Management", url: "/admin", icon: Shield, pageKey: "admin-management" },
+  { title: "Admin Management", url: "/admin-management", icon: Shield, pageKey: "admin-management" },
   { title: "Worker Payroll", url: "/worker-payroll", icon: DollarSign, pageKey: "worker-payroll" },
   { title: "Financial Analytics", url: "/financial-analytics", icon: BarChart3, pageKey: "financial-analytics" },
   { title: "Settings", url: "/settings", icon: Settings, pageKey: "settings" },

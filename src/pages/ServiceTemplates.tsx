@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatCurrency } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -38,6 +39,7 @@ const SERVICE_CATEGORIES = [
 ];
 
 export default function ServiceTemplates() {
+  const isMobile = useIsMobile();
   const [templates, setTemplates] = useState<ServiceTemplate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -262,6 +264,179 @@ export default function ServiceTemplates() {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-muted-foreground">Loading service templates...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Service Templates</h1>
+            <p className="text-sm text-gray-600">Manage your salon's service catalog</p>
+          </div>
+          <Button onClick={openDialog} className="bg-primary hover:bg-primary/90 w-full">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Template
+          </Button>
+        </div>
+
+        {/* Mobile Search and Filters */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Input
+                  placeholder="Search templates..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {SERVICE_CATEGORIES.map((category) => (
+                      <SelectItem key={category} value={category}>
+                        {category}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Package className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Total Templates</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{templates.length}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Tag className="h-4 w-4 text-green-500" />
+                <span className="text-sm font-medium text-green-500">Active</span>
+              </div>
+              <p className="text-2xl font-bold text-green-500">
+                {templates.filter(t => t.is_active).length}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Templates List */}
+        <div className="space-y-3">
+          {filteredTemplates.map((template) => (
+            <Card key={template.id}>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-lg">{template.name}</h3>
+                      <p className="text-sm text-gray-600">{template.category}</p>
+                    </div>
+                    <Badge variant={template.is_active ? "default" : "secondary"}>
+                      {template.is_active ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                  
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600">{formatCurrency(template.price)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600">{template.duration_minutes} minutes</span>
+                    </div>
+                    {template.description && (
+                      <div className="text-gray-600 text-sm">
+                        <p className="line-clamp-2">{template.description}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => editTemplate(template)}
+                      className="flex-1"
+                    >
+                      <Edit className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toggleTemplateStatus(template.id, !template.is_active)}
+                      className="flex-1"
+                    >
+                      {template.is_active ? (
+                        <EyeOff className="h-4 w-4 mr-1" />
+                      ) : (
+                        <Eye className="h-4 w-4 mr-1" />
+                      )}
+                      {template.is_active ? 'Deactivate' : 'Activate'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => deleteTemplate(template.id)}
+                      className="flex-1 text-red-600 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Mobile Empty State */}
+        {filteredTemplates.length === 0 && (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Package className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No templates found</h3>
+              <p className="text-gray-500 mb-4">
+                {searchQuery ? 'Try adjusting your search criteria' : "Get started by creating your first template"}
+              </p>
+              <Button onClick={openDialog} className="bg-primary hover:bg-primary/90">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Template
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
     );
   }

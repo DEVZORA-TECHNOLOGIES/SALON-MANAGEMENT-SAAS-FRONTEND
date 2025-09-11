@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { MobileDashboardLayout } from "@/components/mobile/MobileDashboardLayout";
 
 interface DashboardStats {
   totalCustomers: number;
@@ -28,6 +30,7 @@ interface DashboardStats {
 }
 
 export default function Dashboard() {
+  const isMobile = useIsMobile();
   const { profile } = useAuth();
   const { toast } = useToast();
 
@@ -236,6 +239,19 @@ export default function Dashboard() {
         return <Activity className="h-4 w-4 text-secondary" />;
     }
   };
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <MobileDashboardLayout
+        stats={stats}
+        isLoading={isLoading}
+        showAllActivities={showAllActivities}
+        setShowAllActivities={setShowAllActivities}
+        fetchStats={fetchDashboardStats}
+      />
+    );
+  }
 
   return (
     <div className="container mx-auto p-6 space-y-6">

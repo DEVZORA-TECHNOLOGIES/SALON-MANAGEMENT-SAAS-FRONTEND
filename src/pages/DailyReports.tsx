@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface DailyReportData {
   worker_id: string;
@@ -74,6 +75,7 @@ const DailyReports: React.FC = () => {
 
   const { user } = useAuth();
   const { toast } = useToast();
+  const isMobile = useIsMobile();
 
   // Fetch daily report data
   const fetchDailyReport = async (date: Date) => {
@@ -410,6 +412,215 @@ const DailyReports: React.FC = () => {
     a.click();
     window.URL.revokeObjectURL(url);
   };
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Daily Reports</h1>
+            <p className="text-sm text-medium-gray">Track daily service performance</p>
+          </div>
+          <Button onClick={exportToCSV} variant="outline" className="gap-2 w-full">
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+        </div>
+
+        {/* Mobile Filters */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <CalendarIcon className="h-4 w-4 text-accent" />
+              Filters
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Select Date</Label>
+              <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !selectedDate && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={selectedDate}
+                    onSelect={(date) => {
+                      if (date) {
+                        setSelectedDate(date);
+                        setDatePickerOpen(false);
+                      }
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Filter by Worker</Label>
+              <Select value={filterWorker} onValueChange={setFilterWorker}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All Workers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Workers</SelectItem>
+                  {reportData.map((worker) => (
+                    <SelectItem key={worker.worker_id} value={worker.worker_name}>
+                      {worker.worker_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Filter by Payment Type</Label>
+              <Select value={filterPaymentType} onValueChange={setFilterPaymentType}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="All Payment Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Payment Types</SelectItem>
+                  <SelectItem value="cash">Cash</SelectItem>
+                  <SelectItem value="card">Card</SelectItem>
+                  <SelectItem value="mobile_money">Mobile Money</SelectItem>
+                  <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
+                  <SelectItem value="credit">Credit</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Summary */}
+        {summary && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-primary/10 p-3 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <DollarSign className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-medium text-primary">Total Revenue</span>
+                  </div>
+                  <p className="text-lg font-bold text-primary">
+                    {summary.total_services_amount.toLocaleString()} UGX
+                  </p>
+                </div>
+                <div className="bg-accent/10 p-3 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-accent" />
+                    <span className="text-sm font-medium text-accent">Total Commission</span>
+                  </div>
+                  <p className="text-lg font-bold text-accent">
+                    {summary.total_commission.toLocaleString()} UGX
+                  </p>
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <h4 className="font-medium text-sm">Payment Breakdown</h4>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div className="flex justify-between">
+                    <span>Cash:</span>
+                    <span className="font-medium">{summary.payment_breakdown.cash.toLocaleString()} UGX</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Card:</span>
+                    <span className="font-medium">{summary.payment_breakdown.card.toLocaleString()} UGX</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Mobile Money:</span>
+                    <span className="font-medium">{summary.payment_breakdown.mobile_money.toLocaleString()} UGX</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Bank Transfer:</span>
+                    <span className="font-medium">{summary.payment_breakdown.bank_transfer.toLocaleString()} UGX</span>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Mobile Report Data */}
+        {loading ? (
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              </div>
+            </CardContent>
+          </Card>
+        ) : reportData.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
+              <p className="text-gray-500">No services found for the selected date and filters.</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {reportData
+              .filter(worker => filterWorker === "all" || worker.worker_name === filterWorker)
+              .map((worker) => (
+                <Card key={worker.worker_id}>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-lg">{worker.worker_name}</CardTitle>
+                    <div className="flex justify-between text-sm text-gray-600">
+                      <span>Services: {worker.services.length}</span>
+                      <span>Total: {worker.total_amount.toLocaleString()} UGX</span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {worker.services
+                      .filter(service => 
+                        filterPaymentType === "all" || service.payment_type === filterPaymentType
+                      )
+                      .map((service) => (
+                        <div key={service.id} className="border rounded-lg p-3 space-y-2">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="font-medium text-sm">{service.service_name}</h4>
+                              <p className="text-xs text-gray-500">{service.customer_name}</p>
+                            </div>
+                            <Badge variant="outline" className="text-xs">
+                              {service.payment_type}
+                            </Badge>
+                          </div>
+                          <div className="flex justify-between text-sm">
+                            <span>Amount: {service.amount.toLocaleString()} UGX</span>
+                            <span>Commission: {service.commission_amount.toLocaleString()} UGX</span>
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            Time: {service.time}
+                          </div>
+                        </div>
+                      ))}
+                  </CardContent>
+                </Card>
+              ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 p-6">

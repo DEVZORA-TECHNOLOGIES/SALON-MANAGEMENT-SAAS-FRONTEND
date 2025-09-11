@@ -85,10 +85,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface Alert {
   id: string;
@@ -105,6 +107,7 @@ interface Alert {
 }
 
 export default function Alerts() {
+  const isMobile = useIsMobile();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -314,6 +317,23 @@ export default function Alerts() {
     });
   };
 
+  const formatTimeAgo = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInHours = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60));
+    
+    if (diffInHours < 1) return 'Just now';
+    if (diffInHours < 24) return `${diffInHours}h ago`;
+    if (diffInHours < 48) return 'Yesterday';
+    
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
   const filteredAlerts = alerts.filter(alert => {
     // Search filter
     if (searchQuery && !alert.title.toLowerCase().includes(searchQuery.toLowerCase()) && 
@@ -361,6 +381,199 @@ export default function Alerts() {
   const starredCount = alerts.filter(alert => alert.is_starred).length;
 
   const alertTypes = [...new Set(alerts.map(alert => alert.type))];
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Alerts & Notifications</h1>
+            <p className="text-sm text-gray-600">Stay informed about important events</p>
+          </div>
+          <div className="flex gap-2">
+            <Button 
+              variant="outline"
+              onClick={markAllAsRead}
+              className="flex-1"
+            >
+              <Eye className="mr-2 h-4 w-4" />
+              Mark All Read
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={fetchAlerts}
+              className="flex-1"
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Total Alerts</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{alerts.length}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-orange-500" />
+                <span className="text-sm font-medium text-orange-500">Unread</span>
+              </div>
+              <p className="text-2xl font-bold text-orange-500">
+                {alerts.filter(alert => !alert.is_read).length}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Filters */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">Filters</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Search</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Input
+                  placeholder="Search alerts..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Severity</Label>
+                <Select value={filterSeverity} onValueChange={setFilterSeverity}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Severities" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Severities</SelectItem>
+                    <SelectItem value="critical">Critical</SelectItem>
+                    <SelectItem value="warning">Warning</SelectItem>
+                    <SelectItem value="info">Info</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Type</Label>
+                <Select value={filterType} onValueChange={setFilterType}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Types" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    {alertTypes.map(type => (
+                      <SelectItem key={type} value={type}>{type}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Alerts List */}
+        <div className="space-y-3">
+          {filteredAlerts.length === 0 ? (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <Bell className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No alerts found</h3>
+                <p className="text-gray-500">
+                  {searchQuery ? 'Try adjusting your search criteria' : "You're all caught up!"}
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            filteredAlerts.map((alert) => {
+              const severityConfig = getSeverityConfig(alert.severity);
+              const typeConfig = getTypeConfig(alert.type);
+              const SeverityIcon = severityConfig.icon;
+              const TypeIcon = typeConfig.icon;
+              
+              return (
+                <Card key={alert.id} className={`${alert.is_read ? 'opacity-60' : ''}`}>
+                  <CardContent className="p-4">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start gap-3">
+                          <div className={`p-2 rounded-lg ${severityConfig.bgColor}`}>
+                            <SeverityIcon className={`h-4 w-4 ${severityConfig.color}`} />
+                          </div>
+                          <div className="flex-1">
+                            <h3 className="font-semibold text-sm">{alert.title}</h3>
+                            <p className="text-xs text-gray-500 mt-1">{alert.message}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {alert.is_starred && (
+                            <Star className="h-4 w-4 text-yellow-500" />
+                          )}
+                          <Badge variant="outline" className="text-xs">
+                            {alert.severity}
+                          </Badge>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center justify-between text-xs text-gray-500">
+                        <div className="flex items-center gap-2">
+                          <TypeIcon className="h-3 w-3" />
+                          <span>{alert.type}</span>
+                        </div>
+                        <span>{formatTimeAgo(alert.created_at)}</span>
+                      </div>
+                      
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => markAsRead(alert.id)}
+                          className="flex-1"
+                        >
+                          <Eye className="h-3 w-3 mr-1" />
+                          {alert.is_read ? 'Mark Unread' : 'Mark Read'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => toggleStar(alert.id)}
+                          className="flex-1"
+                        >
+                          {alert.is_starred ? (
+                            <StarOff className="h-3 w-3 mr-1" />
+                          ) : (
+                            <Star className="h-3 w-3 mr-1" />
+                          )}
+                          {alert.is_starred ? 'Unstar' : 'Star'}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

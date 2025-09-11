@@ -73,15 +73,13 @@ export const canAccessFeature = (profile: Profile | null, feature: string): bool
     'reports': ['admin', 'user'],
     'basic_operations': ['admin', 'user'],
     
-    // Data access permissions (hybrid approach)
+    // Data access permissions (collaborative approach)
     'view_all_customers': ['admin', 'user'],        // ✅ All users can see all customers
-    'view_own_services': ['admin', 'user'],         // ✅ Users can see their own services
-    'view_all_services': ['admin'],                 // ❌ Only admins can see all services
-    'view_own_service_products': ['admin', 'user'], // ✅ Users can see products for their own services
-    'view_all_service_products': ['admin'],         // ❌ Only admins can see all service products
+    'view_all_services': ['admin', 'user'],         // ✅ All users can see all services (collaborative)
+    'view_all_service_products': ['admin', 'user'], // ✅ All users can see all service products (collaborative)
     'edit_all_customers': ['admin', 'user'],        // ✅ All users can edit any customer
-    'edit_own_services': ['admin', 'user'],         // ✅ Users can edit their own services
-    'edit_all_services': ['admin'],                 // ❌ Only admins can edit all services
+    'edit_all_services': ['admin', 'user'],         // ✅ All users can edit any service (collaborative)
+    'edit_all_service_products': ['admin', 'user'], // ✅ All users can edit any service product (collaborative)
   };
   
   const requiredRoles = featurePermissions[feature] || ['user'];

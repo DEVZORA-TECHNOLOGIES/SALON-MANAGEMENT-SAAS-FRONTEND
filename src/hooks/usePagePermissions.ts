@@ -38,7 +38,8 @@ export function usePagePermissions(profile: Profile | null) {
         return profile.role === 'admin' || isDefaultUserPage(pageKey);
       }
 
-      return data === true;
+      // Admin users always have access, regardless of database permissions
+      return data === true || profile.role === 'admin';
     } catch (error) {
       console.error('Error checking page permissions:', error);
       // Fallback to basic role check

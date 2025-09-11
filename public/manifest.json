@@ -1,7 +1,7 @@
 {
-  "name": "Life Care - Salon Management System",
-  "short_name": "Life Care",
-  "description": "Professional salon management system with comprehensive features for beauty businesses",
+  "name": "Life Care Salon Management System",
+  "short_name": "Salon Manager",
+  "description": "Professional salon management system for services, customers, inventory, and staff management",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
@@ -9,7 +9,7 @@
   "orientation": "portrait-primary",
   "scope": "/",
   "lang": "en",
-  "categories": ["business", "productivity", "lifestyle"],
+  "categories": ["business", "productivity", "utilities"],
   "icons": [
     {
       "src": "/favicon.ico",
@@ -29,59 +29,68 @@
       "purpose": "any maskable"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "New Service",
+      "short_name": "New Service",
+      "description": "Create a new service appointment",
+      "url": "/services?action=new",
+      "icons": [
+        {
+          "src": "/icons/scissors-96x96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Add Customer",
+      "short_name": "Add Customer",
+      "description": "Add a new customer",
+      "url": "/customers?action=new",
+      "icons": [
+        {
+          "src": "/icons/user-96x96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "Check Inventory",
+      "short_name": "Inventory",
+      "description": "View inventory status",
+      "url": "/inventory",
+      "icons": [
+        {
+          "src": "/icons/package-96x96.png",
+          "sizes": "96x96"
+        }
+      ]
+    },
+    {
+      "name": "View Reports",
+      "short_name": "Reports",
+      "description": "View daily reports",
+      "url": "/daily-reports",
+      "icons": [
+        {
+          "src": "/icons/chart-96x96.png",
+          "sizes": "96x96"
+        }
+      ]
+    }
+  ],
   "screenshots": [
     {
-      "src": "https://devzoratech.com/opengraph-image-p98pqg.png",
+      "src": "/screenshots/mobile-dashboard.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow"
+    },
+    {
+      "src": "/screenshots/desktop-dashboard.png",
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide"
     }
-  ],
-  "shortcuts": [
-    {
-      "name": "Dashboard",
-      "short_name": "Dashboard",
-      "description": "View salon overview and analytics",
-      "url": "/",
-      "icons": [
-        {
-          "src": "/favicon.ico",
-          "sizes": "96x96"
-        }
-      ]
-    },
-    {
-      "name": "Services",
-      "short_name": "Services",
-      "description": "Manage salon services and appointments",
-      "url": "/services",
-      "icons": [
-        {
-          "src": "/favicon.ico",
-          "sizes": "96x96"
-        }
-      ]
-    },
-    {
-      "name": "Customers",
-      "short_name": "Customers",
-      "description": "Manage customer database and relationships",
-      "url": "/customers",
-      "icons": [
-        {
-          "src": "/favicon.ico",
-          "sizes": "96x96"
-        }
-      ]
-    }
-  ],
-  "related_applications": [],
-  "prefer_related_applications": false,
-  "edge_side_panel": {
-    "preferred_width": 400
-  }
+  ]
 }
-
-
-
-

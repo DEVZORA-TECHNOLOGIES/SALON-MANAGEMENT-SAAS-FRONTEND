@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
@@ -58,6 +59,7 @@ interface ExpenseBreakdown {
 }
 
 export default function FinancialAnalytics() {
+  const isMobile = useIsMobile();
   const [overview, setOverview] = useState<FinancialOverview>({
     totalRevenue: 0,
     totalExpenses: 0,
@@ -329,6 +331,148 @@ export default function FinancialAnalytics() {
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
           <p className="text-medium-gray">Loading financial data...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Financial Analytics</h1>
+            <p className="text-sm text-gray-600">Track your salon's financial performance</p>
+          </div>
+          <Button onClick={fetchFinancialData} disabled={isLoading} className="w-full">
+            <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh Data
+          </Button>
+        </div>
+
+        {/* Mobile Overview Cards */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-green-500" />
+                <span className="text-sm font-medium text-green-500">Revenue</span>
+              </div>
+              <p className="text-xl font-bold text-green-500">{formatCurrency(overview.totalRevenue)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-4 w-4 text-red-500" />
+                <span className="text-sm font-medium text-red-500">Expenses</span>
+              </div>
+              <p className="text-xl font-bold text-red-500">{formatCurrency(overview.totalExpenses)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-blue-500" />
+                <span className="text-sm font-medium text-blue-500">Net Profit</span>
+              </div>
+              <p className="text-xl font-bold text-blue-500">{formatCurrency(overview.netProfit)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-purple-500" />
+                <span className="text-sm font-medium text-purple-500">Margin</span>
+              </div>
+              <p className="text-xl font-bold text-purple-500">{overview.profitMargin.toFixed(1)}%</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Customers</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{overview.totalCustomers}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Scissors className="h-4 w-4 text-accent" />
+                <span className="text-sm font-medium text-accent">Services</span>
+              </div>
+              <p className="text-2xl font-bold text-accent">{overview.totalServices}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Charts */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Monthly Revenue Trend</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={monthlyData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="month" />
+                  <YAxis />
+                  <Tooltip formatter={(value) => [formatCurrency(Number(value)), 'Revenue']} />
+                  <Area type="monotone" dataKey="revenue" stroke="#10b981" fill="#10b981" fillOpacity={0.3} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Monthly Expenses</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="month" />
+                  <YAxis />
+                  <Tooltip formatter={(value) => [formatCurrency(Number(value)), 'Expenses']} />
+                  <Bar dataKey="expenses" fill="#ef4444" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Monthly Data Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {monthlyData.slice(0, 6).map((month, index) => (
+                <div key={month.month} className="flex justify-between items-center">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                    <span className="text-sm font-medium">{month.month}</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-semibold text-green-600">{formatCurrency(month.revenue)}</div>
+                    <div className="text-xs text-red-600">{formatCurrency(month.expenses)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }

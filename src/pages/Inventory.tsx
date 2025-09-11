@@ -19,6 +19,8 @@ import { SalesReceiptDialog } from "@/components/inventory/SalesReceiptDialog";
 import { formatCurrency } from "@/lib/utils";
 import { inventoryItemValidation, InventoryItemFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { MobileInventoryLayout } from "@/components/mobile/MobileInventoryLayout";
 
 interface InventoryItem {
   id: string;
@@ -128,6 +130,7 @@ interface UsageItem {
 }
 
 export default function Inventory() {
+  const isMobile = useIsMobile();
   // Add CSS animations for cart
   useEffect(() => {
     // Add custom CSS for cart animations
@@ -179,6 +182,7 @@ export default function Inventory() {
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [activeTab, setActiveTab] = useState("shop");
   
   // Cart state with persistence
@@ -243,8 +247,6 @@ export default function Inventory() {
   const [usageFormData, setUsageFormData] = useState({
     item_id: "",
     quantity_in_use: 1,
-    customer_name: "",
-    service_name: "",
     worker_id: "",
     notes: ""
   });
@@ -529,7 +531,8 @@ export default function Inventory() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (item: InventoryItem) => {
+    const id = item.id;
     if (!confirm("Are you sure you want to delete this item? This action cannot be undone.")) return;
 
     try {
@@ -599,6 +602,60 @@ export default function Inventory() {
         variant: "destructive",
       });
     }
+  };
+
+  const handleEdit = (item: InventoryItem) => {
+    setEditingItem(item);
+    setFormData({
+      name: item.name,
+      current_stock: item.current_stock,
+      min_stock_level: item.min_stock_level,
+      max_stock_level: item.max_stock_level,
+      unit_price: item.unit_price,
+      expiry_date: item.expiry_date || "",
+      supplier: item.supplier || "",
+      barcode: item.barcode || "",
+      category_id: item.category_id || "",
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleViewHistory = (item: InventoryItem) => {
+    setSelectedItem(item);
+    // This will be implemented when the history dialog is opened
+    console.log('View history for item:', item.name);
+  };
+
+  const handleAddStock = (item: InventoryItem) => {
+    setSelectedItem(item);
+    setFormData({
+      name: item.name,
+      current_stock: item.current_stock,
+      min_stock_level: item.min_stock_level,
+      max_stock_level: item.max_stock_level,
+      unit_price: item.unit_price,
+      expiry_date: item.expiry_date || "",
+      supplier: item.supplier || "",
+      barcode: item.barcode || "",
+      category_id: item.category_id || "",
+    });
+    setIsTransactionDialogOpen(true);
+  };
+
+  const handleRemoveStock = (item: InventoryItem) => {
+    setSelectedItem(item);
+    setFormData({
+      name: item.name,
+      current_stock: item.current_stock,
+      min_stock_level: item.min_stock_level,
+      max_stock_level: item.max_stock_level,
+      unit_price: item.unit_price,
+      expiry_date: item.expiry_date || "",
+      supplier: item.supplier || "",
+      barcode: item.barcode || "",
+      category_id: item.category_id || "",
+    });
+    setIsTransactionDialogOpen(true);
   };
 
   const openDialog = (item?: InventoryItem) => {
@@ -1093,8 +1150,8 @@ export default function Inventory() {
         .insert({
           item_id: usageFormData.item_id,
           quantity_in_use: usageFormData.quantity_in_use,
-          customer_name: usageFormData.customer_name || null,
-          service_name: usageFormData.service_name || null,
+          customer_name: null,
+          service_name: null,
           worker_id: usageFormData.worker_id || null,
           notes: usageFormData.notes || null,
           created_by: user.id
@@ -1124,7 +1181,7 @@ export default function Inventory() {
           quantity: usageFormData.quantity_in_use,
           unit_price: selectedItem.unit_price,
           total_amount: selectedItem.unit_price * usageFormData.quantity_in_use,
-          reason: `Moved to usage tracking - ${usageFormData.customer_name ? `Customer: ${usageFormData.customer_name}` : 'General usage'}`,
+          reason: 'Moved to usage tracking',
           created_by: user.id
         });
 
@@ -1139,8 +1196,6 @@ export default function Inventory() {
       setUsageFormData({
         item_id: "",
         quantity_in_use: 1,
-        customer_name: "",
-        service_name: "",
         worker_id: "",
         notes: ""
       });
@@ -1200,7 +1255,7 @@ export default function Inventory() {
           quantity: usageItem.quantity_in_use,
           unit_price: usageItem.inventory_items.unit_price,
           total_amount: usageItem.inventory_items.unit_price * usageItem.quantity_in_use,
-          reason: `Restored from usage tracking - ${usageItem.customer_name ? `Customer: ${usageItem.customer_name}` : 'General usage'}`,
+          reason: 'Restored from usage tracking',
           created_by: user?.id
         });
 
@@ -1227,8 +1282,6 @@ export default function Inventory() {
       setUsageFormData({
         item_id: item.id,
         quantity_in_use: 1,
-        customer_name: "",
-        service_name: "",
         worker_id: "",
         notes: ""
       });
@@ -1236,8 +1289,6 @@ export default function Inventory() {
       setUsageFormData({
         item_id: "",
         quantity_in_use: 1,
-        customer_name: "",
-        service_name: "",
         worker_id: "",
         notes: ""
       });
@@ -1317,6 +1368,35 @@ export default function Inventory() {
       day: 'numeric',
     });
   };
+
+  // Mobile layout
+  if (isMobile) {
+    // Calculate stats for mobile layout
+    const totalValue = items.reduce((total, item) => total + (item.current_stock * item.unit_price), 0);
+    const outOfStockItems = items.filter(item => item.current_stock === 0).length;
+    return (
+      <MobileInventoryLayout
+        inventoryItems={items}
+        filteredItems={filteredItems}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        selectedCategory={selectedCategory}
+        setSelectedCategory={setSelectedCategory}
+        categories={categories}
+        openDialog={openDialog}
+        handleEdit={handleEdit}
+        handleDelete={handleDelete}
+        handleViewHistory={handleViewHistory}
+        handleAddStock={handleAddStock}
+        handleRemoveStock={handleRemoveStock}
+        fetchData={fetchData}
+        totalItems={items.length}
+        lowStockItems={items.filter(item => item.current_stock <= item.min_stock_level).length}
+        totalValue={totalValue}
+        outOfStockItems={outOfStockItems}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -1441,7 +1521,7 @@ export default function Inventory() {
                 <div className="flex items-center gap-4 text-sm">
                   <div className="flex items-center gap-2 bg-accent/10 px-3 py-2 rounded-lg border-2 border-accent/20">
                     <AlertTriangle className="h-4 w-4 text-accent" />
-                    <span className="font-semibold text-accent">{lowStockItems.length} Low Stock</span>
+                    <span className="font-semibold text-accent">{items.filter(item => item.current_stock <= item.min_stock_level).length} Low Stock</span>
                   </div>
                   <div className="flex items-center gap-2 bg-medium-gray/10 px-3 py-2 rounded-lg border-2 border-medium-gray/20">
                     <Calendar className="h-4 w-4 text-medium-gray" />
@@ -1573,7 +1653,7 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleDelete(item.id)}
+                              onClick={() => handleDelete(item)}
                               className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -2028,18 +2108,6 @@ export default function Inventory() {
                               </span>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-600">
-                              {usageItem.customer_name && (
-                                <div className="flex items-center gap-2">
-                                  <User className="h-4 w-4" />
-                                  <span><strong>Customer:</strong> {usageItem.customer_name}</span>
-                                </div>
-                              )}
-                              {usageItem.service_name && (
-                                <div className="flex items-center gap-2">
-                                  <Tag className="h-4 w-4" />
-                                  <span><strong>Service:</strong> {usageItem.service_name}</span>
-                                </div>
-                              )}
                               {usageItem.worker_name && (
                                 <div className="flex items-center gap-2">
                                   <Users className="h-4 w-4" />
@@ -2912,31 +2980,6 @@ export default function Inventory() {
                     />
                   </div>
 
-                  <div>
-                    <Label htmlFor="customer_name" className="text-sm font-semibold text-dark-gray">
-                      Customer Name
-                    </Label>
-                    <Input
-                      id="customer_name"
-                      value={usageFormData.customer_name}
-                      onChange={(e) => setUsageFormData(prev => ({ ...prev, customer_name: e.target.value }))}
-                      placeholder="Enter customer name (optional)"
-                      className="mt-1 border-2 border-primary/20 focus:border-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <Label htmlFor="service_name" className="text-sm font-semibold text-dark-gray">
-                      Service Name
-                    </Label>
-                    <Input
-                      id="service_name"
-                      value={usageFormData.service_name}
-                      onChange={(e) => setUsageFormData(prev => ({ ...prev, service_name: e.target.value }))}
-                      placeholder="Enter service name (optional)"
-                      className="mt-1 border-2 border-primary/20 focus:border-primary"
-                    />
-                  </div>
 
                   <div>
                     <Label htmlFor="notes" className="text-sm font-semibold text-dark-gray">

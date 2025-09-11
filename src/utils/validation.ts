@@ -57,13 +57,18 @@ export const workerValidation = z.object({
     .refine((val) => val >= 0, "Salary must be positive")
     .refine((val) => val <= 999999.99, "Salary must be less than 1,000,000")
     .optional(),
-  payment_type: z.enum(['monthly', 'commission'], {
-    errorMap: () => ({ message: "Payment type must be either 'monthly' or 'commission'" })
+  payment_type: z.enum(['monthly', 'commission', 'salary_plus_commission'], {
+    errorMap: () => ({ message: "Payment type must be 'monthly', 'commission', or 'salary_plus_commission'" })
   }),
   commission_rate: z.union([z.string(), z.number()])
     .transform((val) => typeof val === 'string' ? parseFloat(val) || 0 : val)
     .refine((val) => val >= 0, "Commission rate must be positive")
     .refine((val) => val <= 100, "Commission rate cannot exceed 100%")
+    .optional(),
+  monthly_salary: z.union([z.string(), z.number()])
+    .transform((val) => typeof val === 'string' ? parseFloat(val) || 0 : val)
+    .refine((val) => val >= 0, "Monthly salary must be positive")
+    .refine((val) => val <= 999999.99, "Monthly salary must be less than 1,000,000")
     .optional(),
   payment_status: z.enum(['pending', 'paid', 'overdue'], {
     errorMap: () => ({ message: "Payment status must be 'pending', 'paid', or 'overdue'" })
@@ -184,6 +189,20 @@ export const extendedServiceValidation = z.object({
     .refine((val) => val >= 0, "Payment amount must be positive")
     .refine((val) => val <= 9999.99, "Payment amount must be less than 10,000")
     .optional(),
+  external_worker_payment: z.union([z.string(), z.number()])
+    .transform((val) => typeof val === 'string' ? parseFloat(val) || 0 : val)
+    .refine((val) => val >= 0, "External worker payment must be positive")
+    .refine((val) => val <= 9999.99, "External worker payment must be less than 10,000")
+    .optional(),
+  external_worker_name: z.string()
+    .max(100, "External worker name must be less than 100 characters")
+    .optional()
+    .or(z.literal("")),
+  external_worker_phone: z.string()
+    .regex(/^[\+]?[\d\s\-\(\)]{7,20}$/, "Invalid phone number format")
+    .max(20, "Phone number must be less than 20 characters")
+    .optional()
+    .or(z.literal("")),
 });
 
 // Inventory item validation schema

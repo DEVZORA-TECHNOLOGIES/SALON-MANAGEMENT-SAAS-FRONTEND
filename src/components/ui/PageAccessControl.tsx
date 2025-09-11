@@ -55,7 +55,8 @@ export function PageAccessControl({
           // Fallback to basic role check
           setHasAccess(profile.role === 'admin' || isDefaultUserPage(pageKey));
         } else {
-          setHasAccess(data === true);
+          // Admin users always have access, regardless of database permissions
+          setHasAccess(data === true || profile.role === 'admin');
         }
 
         // Get detailed permission info

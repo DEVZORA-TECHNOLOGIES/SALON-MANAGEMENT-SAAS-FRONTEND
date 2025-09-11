@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatCurrency } from "@/lib/utils";
 import { workerValidation, WorkerFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
@@ -22,8 +23,9 @@ interface Worker {
   phone: string | null;
   role: string;
   salary: number;
-  payment_type?: 'monthly' | 'commission';
+  payment_type?: 'monthly' | 'commission' | 'salary_plus_commission';
   commission_rate?: number;
+  monthly_salary?: number;
   payment_status: string;
   hire_date: string;
   created_at: string;
@@ -31,6 +33,7 @@ interface Worker {
 }
 
 export default function Workers() {
+  const isMobile = useIsMobile();
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -44,6 +47,7 @@ export default function Workers() {
     salary: 0,
     payment_type: 'monthly',
     commission_rate: 6,
+    monthly_salary: 0,
     payment_status: "pending",
     hire_date: "",
   });
@@ -126,6 +130,7 @@ export default function Workers() {
                 salary: validatedData.salary || 0,
                 payment_type: validatedData.payment_type,
                 commission_rate: validatedData.commission_rate || 0,
+                monthly_salary: validatedData.monthly_salary || 0,
                 payment_status: validatedData.payment_status,
                 hire_date: validatedData.hire_date,
               })
@@ -144,6 +149,7 @@ export default function Workers() {
                 salary: validatedData.salary || 0,
                 payment_type: validatedData.payment_type,
                 commission_rate: validatedData.commission_rate || 0,
+                monthly_salary: validatedData.monthly_salary || 0,
                 payment_status: validatedData.payment_status,
                 hire_date: validatedData.hire_date,
                 created_by: user.id,
@@ -159,7 +165,7 @@ export default function Workers() {
       toast({ title: "Success", description: editingWorker ? "Worker updated successfully" : "Worker created successfully" });
       setIsDialogOpen(false);
       setEditingWorker(null);
-      setFormData({ name: "", email: "", phone: "", role: "", salary: 0, payment_status: "pending", hire_date: "", payment_type: 'monthly', commission_rate: 6 });
+      setFormData({ name: "", email: "", phone: "", role: "", salary: 0, payment_status: "pending", hire_date: "", payment_type: 'monthly', commission_rate: 6, monthly_salary: 0 });
       fetchWorkers();
     } catch (error) {
       console.error("Error saving worker:", error);
@@ -204,12 +210,13 @@ export default function Workers() {
         salary: worker.salary.toString(),
         payment_type: worker.payment_type || 'monthly',
         commission_rate: worker.commission_rate || 6,
+        monthly_salary: worker.monthly_salary || 0,
         payment_status: worker.payment_status,
         hire_date: worker.hire_date,
       });
     } else {
       setEditingWorker(null);
-      setFormData({ name: "", email: "", phone: "", role: "", salary: "", payment_status: "pending", hire_date: new Date().toISOString().split('T')[0], payment_type: 'monthly', commission_rate: 6 });
+      setFormData({ name: "", email: "", phone: "", role: "", salary: "", payment_status: "pending", hire_date: new Date().toISOString().split('T')[0], payment_type: 'monthly', commission_rate: 6, monthly_salary: 0 });
     }
     setIsDialogOpen(true);
   };
@@ -258,6 +265,148 @@ export default function Workers() {
       day: 'numeric',
     });
   };
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Workers Management</h1>
+            <p className="text-sm text-gray-600">Manage your salon staff and schedules</p>
+          </div>
+          <Button onClick={() => openDialog()} className="bg-primary hover:bg-primary/90 w-full">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Worker
+          </Button>
+        </div>
+
+        {/* Mobile Search */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder="Search workers..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Total Workers</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{workers.length}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <UserCheck className="h-4 w-4 text-green-500" />
+                <span className="text-sm font-medium text-green-500">Active</span>
+              </div>
+              <p className="text-2xl font-bold text-green-500">
+                {workers.filter(w => w.payment_status === 'paid').length}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Workers List */}
+        <div className="space-y-3">
+          {filteredWorkers.map((worker) => (
+            <Card key={worker.id}>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-lg">{worker.name}</h3>
+                      <p className="text-sm text-gray-600">{worker.role}</p>
+                    </div>
+                    <Badge variant={worker.payment_status === 'paid' ? 'default' : 'secondary'}>
+                      {worker.payment_status}
+                    </Badge>
+                  </div>
+                  
+                  <div className="space-y-2 text-sm">
+                    {worker.email && (
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-4 w-4 text-gray-400" />
+                        <span className="text-gray-600">{worker.email}</span>
+                      </div>
+                    )}
+                    {worker.phone && (
+                      <div className="flex items-center gap-2">
+                        <Phone className="h-4 w-4 text-gray-400" />
+                        <span className="text-gray-600">{worker.phone}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600">{formatCurrency(worker.salary)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600">
+                        Hired: {new Date(worker.hire_date).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => editWorker(worker)}
+                      className="flex-1"
+                    >
+                      <Edit className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => deleteWorker(worker.id)}
+                      className="flex-1 text-red-600 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Mobile Empty State */}
+        {filteredWorkers.length === 0 && (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Users className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No workers found</h3>
+              <p className="text-gray-500 mb-4">
+                {searchQuery ? 'Try adjusting your search criteria' : "Get started by adding your first worker"}
+              </p>
+              <Button onClick={() => openDialog()} className="bg-primary hover:bg-primary/90">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Worker
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -332,7 +481,8 @@ export default function Workers() {
               <div>
                 <p className="text-sm font-semibold text-medium-gray">Monthly Salary</p>
                 <p className="text-3xl font-bold text-medium-gray">
-                  {formatCurrency(workers.filter(w => w.payment_type === 'monthly').reduce((sum, w) => sum + w.salary, 0))}
+                  {formatCurrency(workers.filter(w => w.payment_type === 'monthly').reduce((sum, w) => sum + w.salary, 0) + 
+                    workers.filter(w => w.payment_type === 'salary_plus_commission').reduce((sum, w) => sum + (w.monthly_salary || 0), 0))}
                 </p>
                 <p className="text-xs text-dark-gray font-semibold">Total monthly cost</p>
               </div>
@@ -348,7 +498,9 @@ export default function Workers() {
               </div>
               <div>
                 <p className="text-sm font-semibold text-destructive">Commission Workers</p>
-                <p className="text-3xl font-bold text-destructive">{workers.filter(w => w.payment_type === 'commission').length}</p>
+                <p className="text-3xl font-bold text-destructive">
+                  {workers.filter(w => w.payment_type === 'commission' || w.payment_type === 'salary_plus_commission').length}
+                </p>
                 <p className="text-xs text-dark-gray font-semibold">Performance based</p>
               </div>
             </div>
@@ -422,9 +574,16 @@ export default function Workers() {
                               <span className="font-semibold text-dark-gray">Commission Based</span>
                               <span className="text-xs text-medium-gray">{worker.commission_rate || 6}% per service</span>
                             </>
+                          ) : worker.payment_type === 'salary_plus_commission' ? (
+                            <>
+                              <span className="font-semibold text-dark-gray">Salary + Commission</span>
+                              <span className="text-xs text-medium-gray">
+                                {formatCurrency(worker.monthly_salary || 0)} + {worker.commission_rate || 6}% commission
+                              </span>
+                            </>
                           ) : (
                             <>
-                        <span className="font-bold text-accent">{formatCurrency(worker.salary)}</span>
+                              <span className="font-bold text-accent">{formatCurrency(worker.salary)}</span>
                               <span className="text-xs text-medium-gray">Monthly Salary</span>
                             </>
                           )}
@@ -612,14 +771,15 @@ export default function Workers() {
                           <Label htmlFor="payment_type" className="text-dark-gray font-semibold">Payment Type *</Label>
                           <Select 
                             value={formData.payment_type} 
-                            onValueChange={(value: 'monthly' | 'commission') => setFormData({ ...formData, payment_type: value })}
+                            onValueChange={(value: 'monthly' | 'commission' | 'salary_plus_commission') => setFormData({ ...formData, payment_type: value })}
                           >
                             <SelectTrigger className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="monthly">Monthly Salary</SelectItem>
-                              <SelectItem value="commission">Commission Based (%)</SelectItem>
+                              <SelectItem value="monthly">Monthly Salary Only</SelectItem>
+                              <SelectItem value="commission">Commission Only (%)</SelectItem>
+                              <SelectItem value="salary_plus_commission">Salary + Commission</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -637,7 +797,7 @@ export default function Workers() {
                               className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
                             />
                           </div>
-                        ) : (
+                        ) : formData.payment_type === 'commission' ? (
                           <div className="grid gap-2">
                             <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
                             <Input
@@ -654,6 +814,38 @@ export default function Workers() {
                             <p className="text-xs text-medium-gray">
                               Worker will earn {formData.commission_rate}% from each service they perform
                             </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="grid gap-2">
+                              <Label htmlFor="monthly_salary" className="text-dark-gray font-semibold">Monthly Salary *</Label>
+                              <Input
+                                id="monthly_salary"
+                                type="number"
+                                value={formData.monthly_salary}
+                                onChange={(e) => handleInputChange('monthly_salary', parseFloat(e.target.value) || 0)}
+                                placeholder="0.00"
+                                required
+                                className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                              />
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor="commission_rate" className="text-dark-gray font-semibold">Commission Rate (%)</Label>
+                              <Input
+                                id="commission_rate"
+                                type="number"
+                                value={formData.commission_rate}
+                                onChange={(e) => handleInputChange('commission_rate', parseFloat(e.target.value) || 0)}
+                                placeholder="6.0"
+                                min="0"
+                                max="100"
+                                step="0.1"
+                                className="border-2 border-medium-gray/20 focus:border-medium-gray focus:ring-medium-gray h-11"
+                              />
+                              <p className="text-xs text-medium-gray">
+                                Worker will earn {formData.commission_rate}% from each service they perform
+                              </p>
+                            </div>
                           </div>
                         )}
                       </div>

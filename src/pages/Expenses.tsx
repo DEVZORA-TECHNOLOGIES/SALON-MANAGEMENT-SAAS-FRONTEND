@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatCurrency } from "@/lib/utils";
 
 interface Expense {
@@ -65,6 +66,7 @@ const PAYMENT_METHODS = [
 ];
 
 export default function Expenses() {
+  const isMobile = useIsMobile();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -262,6 +264,16 @@ export default function Expenses() {
 
   // Calculate totals
   const totalExpenses = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  
+  // Calculate monthly expenses
+  const currentMonth = new Date().getMonth();
+  const currentYear = new Date().getFullYear();
+  const monthlyExpenses = expenses
+    .filter(expense => {
+      const expenseDate = new Date(expense.expense_date);
+      return expenseDate.getMonth() === currentMonth && expenseDate.getFullYear() === currentYear;
+    })
+    .reduce((sum, expense) => sum + expense.amount, 0);
   const categoryTotals = EXPENSE_CATEGORIES.map(category => ({
     category,
     total: expenses.filter(e => e.category === category).reduce((sum, e) => sum + e.amount, 0)
@@ -287,6 +299,174 @@ export default function Expenses() {
     };
     return colors[category as keyof typeof colors] || "bg-gray-100 text-gray-800";
   };
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Expense Management</h1>
+            <p className="text-sm text-gray-600">Track and manage all business expenses</p>
+          </div>
+          <Button onClick={() => setIsDialogOpen(true)} className="bg-primary hover:bg-primary/90 w-full">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Expense
+          </Button>
+        </div>
+
+        {/* Mobile Search and Filters */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Input
+                  placeholder="Search expenses..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {EXPENSE_CATEGORIES.map((category) => (
+                      <SelectItem key={category} value={category}>
+                        {category}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={dateFilter} onValueChange={setDateFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Date Range" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Time</SelectItem>
+                    <SelectItem value="today">Today</SelectItem>
+                    <SelectItem value="week">This Week</SelectItem>
+                    <SelectItem value="month">This Month</SelectItem>
+                    <SelectItem value="year">This Year</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Total Expenses</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{formatCurrency(totalExpenses)}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-4 w-4 text-green-500" />
+                <span className="text-sm font-medium text-green-500">This Month</span>
+              </div>
+              <p className="text-2xl font-bold text-green-500">{formatCurrency(monthlyExpenses)}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Expenses List */}
+        <div className="space-y-3">
+          {filteredExpenses.map((expense) => (
+            <Card key={expense.id}>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-lg">{expense.name}</h3>
+                      <p className="text-sm text-gray-600">{expense.category}</p>
+                    </div>
+                    <Badge className={getCategoryColor(expense.category)}>
+                      {expense.category}
+                    </Badge>
+                  </div>
+                  
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600 font-semibold">{formatCurrency(expense.amount)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                      <span className="text-gray-600">
+                        {new Date(expense.expense_date).toLocaleDateString()}
+                      </span>
+                    </div>
+                    {expense.payment_method && (
+                      <div className="flex items-center gap-2">
+                        <Tag className="h-4 w-4 text-gray-400" />
+                        <span className="text-gray-600">{expense.payment_method}</span>
+                      </div>
+                    )}
+                    {expense.description && (
+                      <div className="text-gray-600 text-sm">
+                        <p className="line-clamp-2">{expense.description}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => editExpense(expense)}
+                      className="flex-1"
+                    >
+                      <Edit className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => deleteExpense(expense.id)}
+                      className="flex-1 text-red-600 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Mobile Empty State */}
+        {filteredExpenses.length === 0 && (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <Receipt className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No expenses found</h3>
+              <p className="text-gray-500 mb-4">
+                {searchQuery ? 'Try adjusting your search criteria' : "Get started by adding your first expense"}
+              </p>
+              <Button onClick={() => setIsDialogOpen(true)} className="bg-primary hover:bg-primary/90">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Expense
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 p-6">

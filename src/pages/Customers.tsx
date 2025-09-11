@@ -16,6 +16,8 @@ import { CustomerProductHistory } from "@/components/services/CustomerProductHis
 import { formatCurrency } from "@/lib/utils";
 import { customerValidation, CustomerFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { MobileCustomersLayout } from "@/components/mobile/MobileCustomersLayout";
 
 interface Customer {
   id: string;
@@ -28,6 +30,9 @@ interface Customer {
   is_vip: boolean;
   created_at: string;
   created_by: string;
+  total_spent?: number;
+  service_count?: number;
+  last_visit?: string;
 }
 
 interface ServiceHistory {
@@ -53,6 +58,7 @@ interface MonthlySpending {
 }
 
 export default function Customers() {
+  const isMobile = useIsMobile();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistory[]>([]);
@@ -91,8 +97,10 @@ export default function Customers() {
       // Ensure is_vip field exists for all customers
       const customersWithVip = (data || []).map(customer => ({
         ...customer,
-        is_vip: (customer as Customer).is_vip || false
-      }));
+        is_vip: (customer as { is_vip?: boolean }).is_vip || false,
+        total_spent: 0,
+        service_count: 0
+      } as Customer));
       
       setCustomers(customersWithVip);
       
@@ -374,14 +382,34 @@ export default function Customers() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleEdit = (customer: Customer) => {
+    setSelectedCustomer(customer);
+    setFormData({
+      name: customer.name,
+      email: customer.email || "",
+      phone: customer.phone || "",
+      hair_type: customer.hair_type || "",
+      style_preference: customer.style_preference || "",
+      notes: customer.notes || "",
+      is_vip: customer.is_vip,
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleViewHistory = (customer: Customer) => {
+    setSelectedCustomer(customer);
+    // This will be implemented when the history dialog is opened
+    console.log('View history for customer:', customer.name);
+  };
+
+  const handleDelete = async (customer: Customer) => {
     if (!confirm("Are you sure you want to delete this customer?")) return;
 
     try {
       const { error } = await supabase
         .from("customers")
         .delete()
-        .eq("id", id);
+        .eq("id", customer.id);
 
       if (error) throw error;
       toast({ title: "Success", description: "Customer deleted successfully" });
@@ -420,6 +448,10 @@ export default function Customers() {
     (customer.email && customer.email.toLowerCase().includes(searchQuery.toLowerCase())) ||
     (customer.phone && customer.phone.includes(searchQuery))
   );
+
+  // Calculate stats for mobile layout
+  const totalRevenue = customers.reduce((total, customer) => total + (customer.total_spent || 0), 0);
+  const averageSpending = customers.length > 0 ? totalRevenue / customers.length : 0;
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -477,6 +509,26 @@ export default function Customers() {
       minute: '2-digit',
     });
   };
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <MobileCustomersLayout
+        customers={customers}
+        filteredCustomers={filteredCustomers}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        openDialog={openDialog}
+        handleEdit={handleEdit}
+        handleDelete={handleDelete}
+        handleViewHistory={handleViewHistory}
+        totalCustomers={customers.length}
+        vipCustomers={vipCustomers.length}
+        totalRevenue={totalRevenue}
+        averageSpending={averageSpending}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -668,7 +720,7 @@ export default function Customers() {
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDelete(customer.id);
+                                handleDelete(customer);
                               }}
                               className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Plus, Search, Edit, Trash2, Calendar, Clock, Users, AlertTriangle, CheckCircle, XCircle, Bell, Repeat, X, User, Scissors, DollarSign, FileText, Play, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { AppointmentCalendar } from "@/components/calendar/AppointmentCalendar";
 import { TimeSlotSelector } from "@/components/calendar/TimeSlotSelector";
 import { StaffSelector } from "@/components/calendar/StaffSelector";
 import { detectConflicts, formatConflictMessage } from "@/utils/conflictDetection";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface ServiceSession {
   id: string;
@@ -63,6 +64,11 @@ interface PeriodicService {
   early_reminder_months?: number;
   final_reminder_days?: number;
   session_dates?: string[];
+  // Due reminder fields
+  due_reminder_months?: number;
+  last_due_reminder_sent?: string | null;
+  is_due_reminder_active?: boolean;
+  original_due_date?: string | null;
   // Legacy fields
   appointment_date?: string;
   return_period_months?: number;
@@ -99,6 +105,8 @@ interface PeriodicServiceFormData {
   assigned_staff_id: string;
   // Commission fields
   commission_rate: number;
+  // Due reminder fields
+  due_reminder_months: number; // Number of months after due date to trigger reminder
 }
 
 interface Customer {
@@ -108,10 +116,26 @@ interface Customer {
   phone: string | null;
 }
 
+interface ServiceTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string | null;
+  price: number;
+  duration_minutes: number;
+  is_active: boolean;
+}
+
 export default function PeriodicServices() {
+  const isMobile = useIsMobile();
   const [periodicServices, setPeriodicServices] = useState<PeriodicService[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sessions, setSessions] = useState<ServiceSession[]>([]);
+  const [serviceTemplates, setServiceTemplates] = useState<ServiceTemplate[]>([]);
+  const [templateSearchQuery, setTemplateSearchQuery] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [showTemplateDropdown, setShowTemplateDropdown] = useState(false);
+  const templateDropdownRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingService, setEditingService] = useState<PeriodicService | null>(null);
@@ -123,6 +147,7 @@ export default function PeriodicServices() {
   const [alertSoundInterval, setAlertSoundInterval] = useState<NodeJS.Timeout | null>(null);
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [dueSessions, setDueSessions] = useState<any[]>([]);
+  const [dueReminders, setDueReminders] = useState<PeriodicService[]>([]);
   const [countdowns, setCountdowns] = useState<{[key: string]: {timeLeft: string, isActive: boolean}}>({});
   const [countdownInterval, setCountdownInterval] = useState<NodeJS.Timeout | null>(null);
   const [workers, setWorkers] = useState<any[]>([]);
@@ -146,6 +171,8 @@ export default function PeriodicServices() {
     assigned_staff_id: "",
     // Commission fields
     commission_rate: 0,
+    // Due reminder fields
+    due_reminder_months: 1, // Default to 1 month after due date
   });
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   const [isNewCustomer, setIsNewCustomer] = useState(false);
@@ -157,6 +184,80 @@ export default function PeriodicServices() {
 
   const { user } = useAuth();
   const { toast } = useToast();
+
+  // Handle service template selection
+  const handleServiceTemplateSelect = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    setShowTemplateDropdown(false);
+    const template = serviceTemplates.find(t => t.id === templateId);
+    if (template) {
+      setFormData(prev => ({
+        ...prev,
+        service_name: template.name,
+        service_category: template.category,
+        service_price: template.price,
+        service_duration_minutes: template.duration_minutes || 60,
+        payment_amount: template.price, // Set payment amount to service price by default
+        commission_rate: 0 // Reset commission rate when template is selected
+      }));
+    }
+  };
+
+  // Filter service templates based on search query
+  const filteredServiceTemplates = templateSearchQuery.trim() === '' 
+    ? serviceTemplates 
+    : serviceTemplates.filter(template =>
+        template.name.toLowerCase().includes(templateSearchQuery.toLowerCase()) ||
+        template.category.toLowerCase().includes(templateSearchQuery.toLowerCase())
+      );
+
+  // Debug logging (commented out for production)
+  // console.log('Service templates state:', serviceTemplates);
+  // console.log('Template search query:', templateSearchQuery);
+  // console.log('Filtered service templates:', filteredServiceTemplates);
+
+  // Handle click outside to close dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (templateDropdownRef.current && !templateDropdownRef.current.contains(event.target as Node)) {
+        setShowTemplateDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Test function to create a sample template (for debugging)
+  const createTestTemplate = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('service_templates')
+        .insert({
+          name: 'Test Haircut',
+          category: 'Hair',
+          description: 'Test template',
+          price: 50,
+          duration_minutes: 60,
+          is_active: true,
+          created_by: user?.id
+        })
+        .select();
+      
+      console.log('Test template creation result:', { data, error });
+      if (!error) {
+        toast({ title: "Success", description: "Test template created" });
+        fetchData(); // Refresh data
+      } else {
+        toast({ title: "Error", description: `Failed to create test template: ${error.message}` });
+      }
+    } catch (err) {
+      console.error('Error creating test template:', err);
+      toast({ title: "Error", description: "Failed to create test template" });
+    }
+  };
 
   // Fetch data
   const fetchData = useCallback(async () => {
@@ -192,6 +293,40 @@ export default function PeriodicServices() {
         // Don't throw error for workers, just log warning
       }
 
+      // Fetch service templates
+      let templatesData = null;
+      let templatesError = null;
+
+      // Try to fetch with is_active filter first
+      const { data: activeTemplates, error: activeError } = await supabase
+        .from('service_templates')
+        .select('*')
+        .eq('is_active', true)
+        .order('name');
+
+      if (activeError) {
+        console.warn('Error fetching active templates, trying without filter:', activeError);
+        
+        // If that fails, try without the is_active filter
+        const { data: allTemplates, error: allError } = await supabase
+          .from('service_templates')
+          .select('*')
+          .order('name');
+        
+        templatesData = allTemplates;
+        templatesError = allError;
+      } else {
+        templatesData = activeTemplates;
+        templatesError = activeError;
+      }
+
+      // console.log('Service templates fetch result:', { templatesData, templatesError });
+
+      if (templatesError) {
+        console.warn('Service templates table not found or error fetching templates:', templatesError);
+        // Don't throw error for templates, just log warning
+      }
+
       // Fetch sessions
       const { data: sessionsData, error: sessionsError } = await supabase
         .from('sessions' as any)
@@ -223,6 +358,7 @@ export default function PeriodicServices() {
       setPeriodicServices((servicesWithRelations as unknown as PeriodicService[]) || []);
       setCustomers(customersData || []);
       setWorkers(workersData || []);
+      setServiceTemplates((templatesData as ServiceTemplate[]) || []);
       setSessions((sessionsData as ServiceSession[]) || []);
       
       // Debug logging
@@ -338,12 +474,6 @@ export default function PeriodicServices() {
         .filter(s => s.status === 'completed')
         .map(s => s.session_number);
       
-      console.log('Calculating next appointment for service:', {
-        serviceId: service.id,
-        totalSessions: service.session_dates.length,
-        completedSessionNumbers,
-        sessionDates: service.session_dates
-      });
       
       // Find the next pending session (not completed)
       for (let i = 0; i < service.session_dates.length; i++) {
@@ -352,13 +482,11 @@ export default function PeriodicServices() {
         
         // If this session is not completed, it's the next appointment
         if (!completedSessionNumbers.includes(sessionNumber)) {
-          console.log(`Next appointment found: Session ${sessionNumber} on ${sessionDate}`);
           return sessionDate;
         }
       }
       
       // If all sessions are completed, return the last session date
-      console.log('All sessions completed, returning last session date');
       return service.session_dates[service.session_dates.length - 1];
     }
     
@@ -636,23 +764,35 @@ export default function PeriodicServices() {
         return;
       }
 
-      // Calculate all session dates
+      // Calculate all session dates - fix timezone issue
       const sessionDates = [];
-      const firstDate = new Date(formData.first_appointment_date);
+      // Parse date in local timezone to avoid UTC offset issues
+      const [year, month, day] = formData.first_appointment_date.split('-').map(Number);
+      const firstDate = new Date(year, month - 1, day); // month is 0-indexed
       
       for (let i = 0; i < formData.total_sessions; i++) {
         const sessionDate = new Date(firstDate);
         sessionDate.setMonth(sessionDate.getMonth() + (i * formData.session_interval_months));
-        sessionDates.push(sessionDate.toISOString().split('T')[0]);
+        // Format as YYYY-MM-DD in local timezone
+        const year = sessionDate.getFullYear();
+        const month = String(sessionDate.getMonth() + 1).padStart(2, '0');
+        const day = String(sessionDate.getDate()).padStart(2, '0');
+        sessionDates.push(`${year}-${month}-${day}`);
       }
 
       // Calculate next appointment (first session)
       const nextAppointment = sessionDates[0];
       const lastAppointment = sessionDates[sessionDates.length - 1];
 
-      // Calculate appointment datetime for first session
+      // Calculate appointment datetime for first session - fix timezone issue
       const appointmentDateTime = formData.first_appointment_date && formData.appointment_time 
-        ? new Date(`${formData.first_appointment_date}T${formData.appointment_time}`).toISOString()
+        ? (() => {
+            // Parse date and time in local timezone
+            const [year, month, day] = formData.first_appointment_date.split('-').map(Number);
+            const [hours, minutes] = formData.appointment_time.split(':').map(Number);
+            const localDate = new Date(year, month - 1, day, hours, minutes);
+            return localDate.toISOString();
+          })()
         : null;
 
       const serviceData = {
@@ -666,6 +806,7 @@ export default function PeriodicServices() {
         first_appointment_date: formData.first_appointment_date,
         early_reminder_months: formData.early_reminder_months,
         final_reminder_days: formData.final_reminder_days,
+        due_reminder_months: formData.due_reminder_months,
         notes: formData.notes,
         // Appointment scheduling fields
         service_duration_minutes: formData.service_duration_minutes,
@@ -714,6 +855,9 @@ export default function PeriodicServices() {
           console.error('Update error:', error);
           throw error;
         }
+
+        // Update sessions for the edited service to avoid duplicates
+        await updateSessionsForService(editingService.id, sessionDates);
 
         console.log('Service updated successfully');
         toast({
@@ -767,6 +911,7 @@ export default function PeriodicServices() {
       first_appointment_date: "",
       early_reminder_months: 2,
       final_reminder_days: 7,
+      due_reminder_months: 1,
       notes: "",
       // Appointment scheduling fields
       service_duration_minutes: 60,
@@ -779,6 +924,9 @@ export default function PeriodicServices() {
     setIsNewCustomer(false);
     setNewCustomerData({ name: "", email: "", phone: "" });
     setConflictInfo(null);
+    setSelectedTemplateId("");
+    setTemplateSearchQuery("");
+    setShowTemplateDropdown(false);
   };
 
   // Open dialog for editing
@@ -801,6 +949,7 @@ export default function PeriodicServices() {
         first_appointment_date: service.first_appointment_date || service.start_date,
         early_reminder_months: service.early_reminder_months || 2,
         final_reminder_days: service.final_reminder_days || 7,
+        due_reminder_months: service.due_reminder_months || 1,
         notes: service.notes || "",
         // Appointment scheduling fields
         service_duration_minutes: service.service_duration_minutes || 60,
@@ -815,6 +964,11 @@ export default function PeriodicServices() {
       resetForm();
     }
     setIsDialogOpen(true);
+  };
+
+  // Edit periodic service
+  const editService = (service: PeriodicService) => {
+    openDialog(service);
   };
 
   // Delete periodic service
@@ -1171,6 +1325,53 @@ export default function PeriodicServices() {
     }
   };
 
+  // Update sessions for an existing service (used when editing)
+  const updateSessionsForService = async (serviceId: string, newSessionDates: string[]) => {
+    if (!user) return;
+
+    try {
+      console.log('Updating sessions for service:', serviceId, 'with dates:', newSessionDates);
+      
+      // First, delete all existing sessions for this service
+      const { error: deleteError } = await supabase
+        .from('sessions' as any)
+        .delete()
+        .eq('periodic_service_id', serviceId);
+
+      if (deleteError) {
+        console.error('Error deleting existing sessions:', deleteError);
+        throw deleteError;
+      }
+
+      // Then create new sessions with the updated dates
+      const sessionsToCreate = newSessionDates.map((sessionDate, index) => ({
+        periodic_service_id: serviceId,
+        session_number: index + 1,
+        scheduled_date: sessionDate,
+        status: 'pending',
+        completed_at: null,
+        notes: null,
+        created_by: user.id,
+      }));
+
+      if (sessionsToCreate.length > 0) {
+        const { error: insertError } = await supabase
+          .from('sessions' as any)
+          .insert(sessionsToCreate);
+
+        if (insertError) {
+          console.error('Error creating new sessions:', insertError);
+          throw insertError;
+        }
+
+        console.log('Successfully updated sessions for service:', serviceId);
+      }
+    } catch (error) {
+      console.error('Error updating sessions for service:', error);
+      throw error;
+    }
+  };
+
   // Sync periodic service completed_sessions counts with real session data
   const syncPeriodicServiceCounts = async () => {
     if (!user) return;
@@ -1368,14 +1569,40 @@ export default function PeriodicServices() {
     
     setDueSessions(dueSessionsList);
     
-    // Start alert if there are due sessions
-    if (dueSessionsList.length > 0) {
+    // Check for due reminders
+    const dueReminderServices = checkForDueReminders();
+    setDueReminders(dueReminderServices);
+    
+    // Start alert if there are due sessions or due reminders
+    if (dueSessionsList.length > 0 || dueReminderServices.length > 0) {
       setShowAlertModal(true);
       startAlertBell();
     } else {
       stopAlertBell();
       setShowAlertModal(false);
     }
+  };
+
+  // Check for due reminders (services overdue by specified months)
+  const checkForDueReminders = () => {
+    const today = new Date();
+    const dueReminderServices: PeriodicService[] = [];
+    
+    periodicServices.forEach(service => {
+      if (service.status === 'active' && service.next_appointment) {
+        const dueDate = new Date(service.next_appointment);
+        const reminderMonths = service.due_reminder_months || 1;
+        const reminderDate = new Date(dueDate);
+        reminderDate.setMonth(reminderDate.getMonth() + reminderMonths);
+        
+        // Check if today is past the reminder date and service is not already in reminder state
+        if (today >= reminderDate && !service.is_due_reminder_active) {
+          dueReminderServices.push(service);
+        }
+      }
+    });
+    
+    return dueReminderServices;
   };
 
   // Play sound effect
@@ -1747,6 +1974,140 @@ export default function PeriodicServices() {
     }
   };
 
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Periodic Services</h1>
+            <p className="text-sm text-dark-gray">Manage recurring services and scheduling</p>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={() => setIsDialogOpen(true)} className="bg-primary hover:bg-primary/90 flex-1">
+              <Plus className="h-4 w-4 mr-2" />
+              New Service
+            </Button>
+            <Button onClick={checkForDueSessions} variant="outline" className="gap-2">
+              <Bell className="h-4 w-4" />
+              Check Due
+            </Button>
+          </div>
+        </div>
+
+        {/* Mobile Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Repeat className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">Total Services</span>
+              </div>
+              <p className="text-2xl font-bold text-primary">{periodicServices.length}</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-accent" />
+                <span className="text-sm font-medium text-accent">Sessions</span>
+              </div>
+              <p className="text-2xl font-bold text-accent">{sessions.length}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Service List */}
+        <div className="space-y-3">
+          {periodicServices.map((service) => (
+            <Card key={service.id}>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-lg">{service.service_name}</h3>
+                      <p className="text-sm text-gray-600">{service.customer?.name}</p>
+                    </div>
+                    <Badge variant="default">
+                      Active
+                    </Badge>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <span className="text-gray-500">Price:</span>
+                      <p className="font-medium">{formatCurrency(service.service_price)}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Category:</span>
+                      <p className="font-medium">{service.service_category}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Sessions:</span>
+                      <p className="font-medium">{service.total_sessions}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Next:</span>
+                      <p className="font-medium">{new Date(service.next_appointment).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => editService(service)}
+                      className="flex-1"
+                    >
+                      <Edit className="h-4 w-4 mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => deleteService(service.id)}
+                      className="flex-1 text-red-600 hover:text-red-700"
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Mobile Sessions */}
+        {sessions.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Recent Sessions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {sessions.slice(0, 5).map((session) => (
+                <div key={session.id} className="border rounded-lg p-3">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h4 className="font-medium text-sm">Session {session.session_number}</h4>
+                      <p className="text-xs text-gray-500">
+                        {new Date(session.scheduled_date).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="text-xs">
+                      {session.status}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -2036,8 +2397,21 @@ export default function PeriodicServices() {
                           </TableCell>
                           <TableCell>
                             <div>
-                              <p className="font-medium text-dark-gray">{service.service_name}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="font-medium text-dark-gray">{service.service_name}</p>
+                                {service.is_due_reminder_active && (
+                                  <div className="flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">
+                                    <Bell className="h-3 w-3 animate-pulse" />
+                                    Overdue
+                                  </div>
+                                )}
+                              </div>
                               <p className="text-sm text-medium-gray">{service.service_category}</p>
+                              {service.is_due_reminder_active && service.original_due_date && (
+                                <p className="text-xs text-orange-600">
+                                  Due: {new Date(service.original_due_date).toLocaleDateString()}
+                                </p>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -2057,16 +2431,6 @@ export default function PeriodicServices() {
                                     const commissionRate = service.commission_rate ?? workerCommissionRate;
                                     const commissionAmount = (service.service_price * commissionRate) / 100;
                                     
-                                    console.log('Periodic service commission debug:', {
-                                      serviceId: service.id,
-                                      serviceName: service.service_name,
-                                      servicePrice: service.service_price,
-                                      serviceCommissionRate: service.commission_rate,
-                                      workers: service.workers,
-                                      workerCommissionRate: workerCommissionRate,
-                                      finalCommissionRate: commissionRate,
-                                      calculatedCommissionAmount: commissionAmount
-                                    });
                                     
                                     return formatCurrency(commissionAmount);
                                   })()}
@@ -2310,15 +2674,28 @@ export default function PeriodicServices() {
                         <CardHeader>
                           <div className="flex items-center justify-between">
                             <div>
-                              <CardTitle className="text-lg text-primary">
-                                {service.customer?.name} - {service.service_name}
-                              </CardTitle>
+                              <div className="flex items-center gap-2">
+                                <CardTitle className="text-lg text-primary">
+                                  {service.customer?.name} - {service.service_name}
+                                </CardTitle>
+                                {service.is_due_reminder_active && (
+                                  <div className="flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-medium">
+                                    <Bell className="h-3 w-3 animate-pulse" />
+                                    Overdue
+                                  </div>
+                                )}
+                              </div>
                               <CardDescription>
                                 {service.frequency === 'custom' 
                                   ? `Every ${service.custom_frequency_days} days`
                                   : service.frequency.charAt(0).toUpperCase() + service.frequency.slice(1)
                                 } • {service.total_sessions} total sessions
                               </CardDescription>
+                              {service.is_due_reminder_active && service.original_due_date && (
+                                <p className="text-xs text-orange-600 mt-1">
+                                  Due: {new Date(service.original_due_date).toLocaleDateString()}
+                                </p>
+                              )}
                             </div>
                             <div className="flex gap-2">
                               <Badge className="bg-green-100 text-green-800 border-green-200">
@@ -2623,6 +3000,102 @@ export default function PeriodicServices() {
                       <h3 className="text-lg font-bold text-accent">Service Details</h3>
                     </div>
                     <div className="space-y-4">
+                      {/* Service Template Selection */}
+                      <div className="grid gap-2">
+                        <Label htmlFor="service_template" className="text-dark-gray font-semibold">Select Service Template (Optional)</Label>
+                        <div className="space-y-2">
+                          <div className="relative" ref={templateDropdownRef}>
+                            <Input
+                              placeholder="Search service templates..."
+                              value={templateSearchQuery}
+                              onChange={(e) => {
+                                setTemplateSearchQuery(e.target.value);
+                                setShowTemplateDropdown(true);
+                              }}
+                              onFocus={() => setShowTemplateDropdown(true)}
+                              className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                            />
+                            
+                            {/* Custom Dropdown */}
+                            {showTemplateDropdown && (
+                              <div className="absolute z-50 w-full mt-1 bg-white border-2 border-accent/20 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                                {filteredServiceTemplates.length === 0 ? (
+                                  <div className="p-3 text-sm text-gray-500 text-center">
+                                    {serviceTemplates.length === 0 
+                                      ? "No service templates available" 
+                                      : `No templates match "${templateSearchQuery}"`
+                                    }
+                                  </div>
+                                ) : (
+                                  filteredServiceTemplates.map((template) => (
+                                    <div
+                                      key={template.id}
+                                      onClick={() => handleServiceTemplateSelect(template.id)}
+                                      className="p-3 hover:bg-accent/10 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <div className="flex flex-col">
+                                          <span className="font-medium text-gray-900">{template.name}</span>
+                                          <span className="text-sm text-gray-500">{template.category}</span>
+                                          {template.description && (
+                                            <span className="text-xs text-gray-400 mt-1">{template.description}</span>
+                                          )}
+                                        </div>
+                                        <div className="flex flex-col items-end">
+                                          <span className="font-semibold text-accent">{formatCurrency(template.price)}</span>
+                                          <span className="text-xs text-gray-400">{template.duration_minutes} min</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          
+                          {/* Selected Template Display */}
+                          {selectedTemplateId && (
+                            <div className="p-3 bg-green-50 border-2 border-green-200 rounded-lg">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <CheckCircle className="h-4 w-4 text-green-600" />
+                                  <span className="font-medium text-green-800">Selected Template:</span>
+                                </div>
+                                <Button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTemplateId("");
+                                    setTemplateSearchQuery("");
+                                    setFormData(prev => ({
+                                      ...prev,
+                                      service_name: "",
+                                      service_category: "",
+                                      service_price: 0,
+                                      service_duration_minutes: 60,
+                                      payment_amount: 0,
+                                      commission_rate: 0
+                                    }));
+                                  }}
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs h-6"
+                                >
+                                  Clear
+                                </Button>
+                              </div>
+                              <div className="mt-2 text-sm text-green-700">
+                                {serviceTemplates.find(t => t.id === selectedTemplateId)?.name} - 
+                                {serviceTemplates.find(t => t.id === selectedTemplateId)?.category} - 
+                                {formatCurrency(serviceTemplates.find(t => t.id === selectedTemplateId)?.price || 0)}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-500">
+                          Type to search and select a template to auto-fill service details, or enter manually below
+                        </p>
+                      </div>
+                      
                       <div className="grid gap-2">
                         <Label htmlFor="service_name" className="text-dark-gray font-semibold">Service Name *</Label>
                         <Input
@@ -2879,6 +3352,22 @@ export default function PeriodicServices() {
                             Second alert: How many days before each session (e.g., 7 days)
                           </p>
                         </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="due_reminder_months" className="text-dark-gray font-semibold">Due Reminder (Months After) *</Label>
+                          <Input
+                            id="due_reminder_months"
+                            type="number"
+                            min="1"
+                            max="12"
+                            value={formData.due_reminder_months || ''}
+                            onChange={(e) => handleIntegerInputChange('due_reminder_months', e.target.value)}
+                            placeholder="1"
+                            className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                          />
+                          <p className="text-xs text-medium-gray">
+                            Overdue alert: How many months after due date to trigger reminder (e.g., 1 month)
+                          </p>
+                        </div>
                       </div>
                       <div className="space-y-4">
                         <div className="grid gap-2">
@@ -2934,22 +3423,30 @@ export default function PeriodicServices() {
       )}
 
       {/* Alert Modal for Due Sessions */}
-      {showAlertModal && dueSessions.length > 0 && (
+      {showAlertModal && (dueSessions.length > 0 || dueReminders.length > 0) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6 border-2 border-red-200">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 p-6 border-2 border-red-200">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
                 <Bell className="h-6 w-6 text-red-600 animate-pulse" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-red-800">Session Alert!</h3>
-                <p className="text-sm text-red-600">You have due/overdue sessions</p>
+                <h3 className="text-lg font-semibold text-red-800">Service Alerts!</h3>
+                <p className="text-sm text-red-600">
+                  {dueSessions.length > 0 && dueReminders.length > 0 
+                    ? `You have ${dueSessions.length} due sessions and ${dueReminders.length} overdue reminders`
+                    : dueSessions.length > 0 
+                    ? `You have ${dueSessions.length} due/overdue sessions`
+                    : `You have ${dueReminders.length} overdue service reminders`
+                  }
+                </p>
               </div>
             </div>
             
             <div className="space-y-3 mb-6">
+              {/* Due Sessions */}
               {dueSessions.map((session, index) => (
-                <div key={index} className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <div key={`session-${index}`} className="bg-red-50 border border-red-200 rounded-lg p-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-medium text-red-800">
@@ -3000,6 +3497,53 @@ export default function PeriodicServices() {
                   </div>
                 </div>
               ))}
+              
+              {/* Due Reminders */}
+              {dueReminders.map((service, index) => {
+                const dueDate = new Date(service.next_appointment);
+                const reminderMonths = service.due_reminder_months || 1;
+                const reminderDate = new Date(dueDate);
+                reminderDate.setMonth(reminderDate.getMonth() + reminderMonths);
+                const today = new Date();
+                const monthsOverdue = Math.floor((today.getTime() - reminderDate.getTime()) / (1000 * 60 * 60 * 24 * 30));
+                
+                return (
+                  <div key={`reminder-${index}`} className="bg-orange-50 border border-orange-200 rounded-lg p-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-medium text-orange-800">
+                          {service.customer?.name} - {service.service_name}
+                        </p>
+                        <p className="text-sm text-orange-600">
+                          Service overdue by {monthsOverdue} month{monthsOverdue !== 1 ? 's' : ''}
+                        </p>
+                        <p className="text-xs text-orange-500">
+                          Due: {dueDate.toLocaleDateString()} | Reminder after: {reminderMonths} month{reminderMonths !== 1 ? 's' : ''}
+                        </p>
+                        <div className="text-xs text-orange-500 font-semibold">
+                          <span className="flex items-center gap-1">
+                            <Bell className="h-3 w-3 animate-pulse" />
+                            Overdue Reminder
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            // Mark reminder as acknowledged
+                            // This would update the service to mark the reminder as handled
+                            checkForDueSessions(); // Recheck after update
+                          }}
+                          className="bg-orange-600 hover:bg-orange-700 text-white"
+                        >
+                          <CheckCircle className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             
             <div className="flex justify-end">

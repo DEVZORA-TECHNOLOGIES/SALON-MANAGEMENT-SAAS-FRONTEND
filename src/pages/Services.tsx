@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
-import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw, Package, FileText, Minus, BarChart3 } from "lucide-react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Plus, Search, Edit, Trash2, Receipt, Calendar, Users, Scissors, DollarSign, Clock, UserCheck, TrendingUp, RefreshCw, Package, FileText, Minus, BarChart3, CheckCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,8 @@ import { updateWorkerEarnings } from "@/utils/workerEarnings";
 import { formatCurrency } from "@/lib/utils";
 import { extendedServiceValidation, ExtendedServiceFormData, serviceExpenseValidation, ServiceExpenseFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { MobileServicesLayout } from "@/components/mobile/MobileServicesLayout";
 
 interface Service {
   id: string;
@@ -38,6 +40,10 @@ interface Service {
   payment_status?: string;
   payment_date?: string | null;
   payment_amount?: number | null;
+  external_worker_payment?: number | null;
+  external_worker_name?: string | null;
+  external_worker_phone?: string | null;
+  net_amount?: number | null;
   customers?: { name: string; email: string; phone: string } | null;
   workers?: { name: string } | null;
 }
@@ -101,11 +107,16 @@ interface ServiceTemplate {
 }
 
 export default function Services() {
+  const isMobile = useIsMobile();
   const [services, setServices] = useState<Service[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [serviceTemplates, setServiceTemplates] = useState<ServiceTemplate[]>([]);
+  const [templateSearchQuery, setTemplateSearchQuery] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [showTemplateDropdown, setShowTemplateDropdown] = useState(false);
+  const templateDropdownRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -132,6 +143,9 @@ export default function Services() {
     payment_type: "cash",
     payment_reference: "",
     payment_amount: 0,
+    external_worker_payment: 0,
+    external_worker_name: "",
+    external_worker_phone: "",
   });
 
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
@@ -147,6 +161,8 @@ export default function Services() {
 
   // Handle service template selection
   const handleServiceTemplateSelect = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    setShowTemplateDropdown(false);
     const template = serviceTemplates.find(t => t.id === templateId);
     if (template) {
       setFormData(prev => ({
@@ -159,6 +175,28 @@ export default function Services() {
       }));
     }
   };
+
+  // Filter service templates based on search query
+  const filteredServiceTemplates = templateSearchQuery.trim() === '' 
+    ? serviceTemplates 
+    : serviceTemplates.filter(template =>
+        template.name.toLowerCase().includes(templateSearchQuery.toLowerCase()) ||
+        template.category.toLowerCase().includes(templateSearchQuery.toLowerCase())
+      );
+
+  // Handle click outside to close dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (templateDropdownRef.current && !templateDropdownRef.current.contains(event.target as Node)) {
+        setShowTemplateDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   // Secure input handler with sanitization
   const handleInputChange = (field: keyof ExtendedServiceFormData, value: string | number) => {
@@ -354,6 +392,9 @@ export default function Services() {
         payment_amount: formData.payment_amount || formData.service_price,
         payment_status: formData.status === 'completed' ? 'completed' : 'pending',
         payment_date: formData.status === 'completed' ? new Date().toISOString() : null,
+        external_worker_payment: formData.external_worker_payment || 0,
+        external_worker_name: formData.external_worker_name || null,
+        external_worker_phone: formData.external_worker_phone || null,
         created_by: user.id,
       };
 
@@ -442,9 +483,12 @@ export default function Services() {
         // Calculate worker earnings if staff member is assigned and service is completed
         if (formData.staff_member_id && formData.status === 'completed') {
           try {
+            // Calculate net amount for commission (service price - external worker payment)
+            const netAmount = formData.service_price - (formData.external_worker_payment || 0);
+            
             const result = await updateWorkerEarnings(
               formData.staff_member_id,
-              formData.service_price,
+              netAmount,
               formData.date_time,
               formData.commission_rate
             );
@@ -475,6 +519,12 @@ export default function Services() {
         date_time: new Date().toISOString().slice(0, 16),
         notes: "",
         commission_rate: 0,
+        payment_type: "cash",
+        payment_reference: "",
+        payment_amount: 0,
+        external_worker_payment: 0,
+        external_worker_name: "",
+        external_worker_phone: "",
       });
       setServiceProducts([]);
       
@@ -502,6 +552,32 @@ export default function Services() {
         variant: "destructive",
       });
     }
+  };
+
+  const handleEdit = (service: Service) => {
+    setSelectedService(service);
+    setFormData({
+      customer_name: service.customers?.name || "",
+      customer_email: service.customers?.email || "",
+      customer_phone: service.customers?.phone || "",
+      service_name: service.service_name,
+      service_category: service.service_category,
+      service_price: service.service_price,
+      staff_member_id: service.staff_member_id || "",
+      date_time: service.date_time,
+      notes: service.notes || "",
+      payment_type: service.payment_type || "cash",
+      payment_reference: service.payment_reference || "",
+      external_worker_payment: service.external_worker_payment || 0,
+      external_worker_name: service.external_worker_name || "",
+      external_worker_phone: service.external_worker_phone || "",
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleReceipt = (service: Service) => {
+    setSelectedService(service);
+    setIsReceiptOpen(true);
   };
 
   const handleDelete = async (id: string) => {
@@ -543,10 +619,16 @@ export default function Services() {
       payment_type: "cash",
       payment_reference: "",
       payment_amount: 0,
+      external_worker_payment: 0,
+      external_worker_name: "",
+      external_worker_phone: "",
     });
     setServiceProducts([]);
     setServiceExpenses([]);
     setIsNewCustomer(false);
+    setSelectedTemplateId("");
+    setTemplateSearchQuery("");
+    setShowTemplateDropdown(false);
   };
 
   // Service Expense Functions
@@ -704,6 +786,9 @@ export default function Services() {
         payment_type: service.payment_type || "cash",
         payment_reference: service.payment_reference || "",
         payment_amount: service.payment_amount || service.service_price,
+        external_worker_payment: service.external_worker_payment || 0,
+        external_worker_name: service.external_worker_name || "",
+        external_worker_phone: service.external_worker_phone || "",
       });
       
       // Fetch existing service products and expenses
@@ -773,9 +858,32 @@ export default function Services() {
         date_time: new Date().toISOString().slice(0, 16),
         notes: "",
         commission_rate: 0,
+        payment_type: "cash",
+        payment_reference: "",
+        payment_amount: 0,
+        external_worker_payment: 0,
+        external_worker_name: "",
+        external_worker_phone: "",
       });
       setServiceProducts([]);
     }
+    
+    // Set template selection if editing and service matches a template
+    if (service) {
+      const matchingTemplate = serviceTemplates.find(t => t.name === service.service_name);
+      if (matchingTemplate) {
+        setSelectedTemplateId(matchingTemplate.id);
+        setTemplateSearchQuery(matchingTemplate.name);
+      } else {
+        setSelectedTemplateId("");
+        setTemplateSearchQuery("");
+      }
+    } else {
+      setSelectedTemplateId("");
+      setTemplateSearchQuery("");
+    }
+    
+    setShowTemplateDropdown(false);
     setIsDialogOpen(true);
   };
 
@@ -870,7 +978,9 @@ export default function Services() {
       // Update worker earnings if staff member is assigned
       if (service.staff_member_id) {
         try {
-          await updateWorkerEarnings(service.staff_member_id, service.service_price, service.date_time, service.commission_rate);
+          // Calculate net amount for commission (service price - external worker payment)
+          const netAmount = service.service_price - (service.external_worker_payment || 0);
+          await updateWorkerEarnings(service.staff_member_id, netAmount, service.date_time, service.commission_rate);
           console.log('Worker earnings updated');
         } catch (earningsError) {
           console.warn('Warning: Failed to update worker earnings:', earningsError);
@@ -980,7 +1090,8 @@ export default function Services() {
     service.service_category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const getStatusBadge = (status: string, service: Service) => {
+  const getStatusBadge = (service: Service) => {
+    const status = service.status;
     switch (status) {
       case 'completed':
         return <Badge className="bg-accent text-accent-foreground border-accent hover:bg-accent/90 transition-colors">✓ Completed</Badge>;
@@ -1194,6 +1305,36 @@ export default function Services() {
     };
   }, [fetchData, fetchAllServiceExpenses]);
 
+  // Calculate stats for mobile layout
+  const totalRevenue = services.reduce((total, service) => total + service.service_price, 0);
+  const completedServices = services.filter(service => service.status === 'completed').length;
+  const pendingServices = services.filter(service => service.status === 'pending').length;
+  const totalServices = services.length;
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <MobileServicesLayout
+        services={services}
+        filteredServices={filteredServices}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        openDialog={openDialog}
+        handleEdit={handleEdit}
+        handleDelete={handleDelete}
+        handleServiceCompletion={handleServiceCompletion}
+        handleReceipt={handleReceipt}
+        fetchData={fetchData}
+        getStatusBadge={getStatusBadge}
+        getServiceCategoryBadge={getServiceCategoryBadge}
+        totalRevenue={totalRevenue}
+        completedServices={completedServices}
+        pendingServices={pendingServices}
+        totalServices={totalServices}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -1311,7 +1452,7 @@ export default function Services() {
                         <span className="text-medium-gray">-</span>
                       )}
                     </TableCell>
-                    <TableCell>{getStatusBadge(service.status, service)}</TableCell>
+                    <TableCell>{getStatusBadge(service)}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Calendar className="h-4 w-4 text-accent" />
@@ -1319,9 +1460,28 @@ export default function Services() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-accent" />
-                        <span className="font-bold text-accent">{formatCurrency(service.service_price)}</span>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="h-4 w-4 text-accent" />
+                          <span className="font-bold text-accent">{formatCurrency(service.service_price)}</span>
+                        </div>
+                        {service.external_worker_payment && service.external_worker_payment > 0 && (
+                          <div className="flex flex-col gap-1 text-xs">
+                            <div className="flex items-center gap-1 text-orange-600">
+                              <Users className="h-3 w-3" />
+                              <span>External: {formatCurrency(service.external_worker_payment)}</span>
+                            </div>
+                            <div className="flex items-center gap-1 text-green-600 font-medium">
+                              <TrendingUp className="h-3 w-3" />
+                              <span>Net: {formatCurrency(service.service_price - service.external_worker_payment)}</span>
+                            </div>
+                            {service.external_worker_name && (
+                              <div className="text-gray-500 truncate" title={service.external_worker_name}>
+                                {service.external_worker_name}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -1355,12 +1515,15 @@ export default function Services() {
                             {service.commission_rate ? `${service.commission_rate}%` : `${service.workers?.commission_rate || 0}%`}
                           </span>
                           <span className="text-xs text-green-600 font-medium">
-                            +{(() => {
+                            +                            {(() => {
                               const commissionRate = service.commission_rate ?? (service.workers?.commission_rate || 0);
-                              const commissionAmount = (service.service_price * commissionRate) / 100;
+                              const netAmount = service.service_price - (service.external_worker_payment || 0);
+                              const commissionAmount = (netAmount * commissionRate) / 100;
                               console.log('Commission calculation:', {
                                 serviceId: service.id,
                                 servicePrice: service.service_price,
+                                externalWorkerPayment: service.external_worker_payment || 0,
+                                netAmount: netAmount,
                                 serviceCommissionRate: service.commission_rate,
                                 workerCommissionRate: service.workers?.commission_rate,
                                 finalCommissionRate: commissionRate,
@@ -1798,27 +1961,94 @@ export default function Services() {
                     <div className="space-y-4">
               <div className="grid gap-2">
                         <Label htmlFor="service_template" className="text-dark-gray font-semibold">Select Service *</Label>
-                <Select
-                  value={serviceTemplates.find(t => t.name === formData.service_name)?.id || ""}
-                  onValueChange={handleServiceTemplateSelect}
-                  required
-                >
-                  <SelectTrigger className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11">
-                    <SelectValue placeholder="Choose a service from catalog" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {serviceTemplates.map((template) => (
-                      <SelectItem key={template.id} value={template.id}>
-                        <div className="flex items-center justify-between w-full">
-                          <span>{template.name}</span>
-                          <span className="text-sm text-gray-500 ml-2">
-                            {formatCurrency(template.price)}
-                          </span>
+                        <div className="space-y-2">
+                          <div className="relative" ref={templateDropdownRef}>
+                            <Input
+                              placeholder="Search service templates..."
+                              value={templateSearchQuery}
+                              onChange={(e) => {
+                                setTemplateSearchQuery(e.target.value);
+                                setShowTemplateDropdown(true);
+                              }}
+                              onFocus={() => setShowTemplateDropdown(true)}
+                              className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                              required
+                            />
+                            
+                            {/* Custom Dropdown */}
+                            {showTemplateDropdown && (
+                              <div className="absolute z-50 w-full mt-1 bg-white border-2 border-accent/20 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                                {filteredServiceTemplates.length === 0 ? (
+                                  <div className="p-3 text-sm text-gray-500 text-center">
+                                    {serviceTemplates.length === 0 
+                                      ? "No service templates available" 
+                                      : `No templates match "${templateSearchQuery}"`
+                                    }
+                                  </div>
+                                ) : (
+                                  filteredServiceTemplates.map((template) => (
+                                    <div
+                                      key={template.id}
+                                      onClick={() => handleServiceTemplateSelect(template.id)}
+                                      className="p-3 hover:bg-accent/10 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <div className="flex flex-col">
+                                          <span className="font-medium text-gray-900">{template.name}</span>
+                                          <span className="text-sm text-gray-500">{template.category}</span>
+                                          {template.description && (
+                                            <span className="text-xs text-gray-400 mt-1">{template.description}</span>
+                                          )}
+                                        </div>
+                                        <div className="flex flex-col items-end">
+                                          <span className="font-semibold text-accent">{formatCurrency(template.price)}</span>
+                                          <span className="text-xs text-gray-400">{template.duration_minutes} min</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          
+                          {/* Selected Template Display */}
+                          {selectedTemplateId && (
+                            <div className="p-3 bg-green-50 border-2 border-green-200 rounded-lg">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <CheckCircle className="h-4 w-4 text-green-600" />
+                                  <span className="font-medium text-green-800">Selected Template:</span>
+                                </div>
+                                <Button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTemplateId("");
+                                    setTemplateSearchQuery("");
+                                    setFormData(prev => ({
+                                      ...prev,
+                                      service_name: "",
+                                      service_category: "",
+                                      service_price: 0,
+                                      payment_amount: 0,
+                                      commission_rate: 0
+                                    }));
+                                  }}
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs h-6"
+                                >
+                                  Clear
+                                </Button>
+                              </div>
+                              <div className="mt-2 text-sm text-green-700">
+                                {serviceTemplates.find(t => t.id === selectedTemplateId)?.name} - 
+                                {serviceTemplates.find(t => t.id === selectedTemplateId)?.category} - 
+                                {formatCurrency(serviceTemplates.find(t => t.id === selectedTemplateId)?.price || 0)}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
                 {serviceTemplates.length === 0 && (
                   <p className="text-sm text-gray-500">
                     No service templates available. <a href="/service-templates" className="text-primary hover:underline">Create service templates first</a>.
@@ -1848,6 +2078,69 @@ export default function Services() {
                           placeholder="0.00"
                           className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
                 />
+              </div>
+              
+              {/* External Worker Payment Section */}
+              <div className="border-t border-primary/20 pt-4 mt-4">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="p-2 bg-primary/10 rounded-lg">
+                    <Users className="h-4 w-4 text-primary" />
+                  </div>
+                  <h4 className="text-lg font-bold text-primary">External Worker Payment</h4>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="external_worker_payment" className="text-dark-gray font-semibold">External Worker Payment</Label>
+                    <Input
+                      id="external_worker_payment"
+                      type="number"
+                      step="0.01"
+                      value={formData.external_worker_payment}
+                      onChange={(e) => handleInputChange('external_worker_payment', parseFloat(e.target.value) || 0)}
+                      placeholder="0.00"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                    />
+                    <p className="text-xs text-gray-500">
+                      Amount paid to external worker (commission will be calculated on net amount)
+                    </p>
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label htmlFor="external_worker_name" className="text-dark-gray font-semibold">External Worker Name</Label>
+                    <Input
+                      id="external_worker_name"
+                      value={formData.external_worker_name}
+                      onChange={(e) => handleInputChange('external_worker_name', e.target.value)}
+                      placeholder="Enter external worker name"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                    />
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label htmlFor="external_worker_phone" className="text-dark-gray font-semibold">External Worker Phone</Label>
+                    <Input
+                      id="external_worker_phone"
+                      value={formData.external_worker_phone}
+                      onChange={(e) => handleInputChange('external_worker_phone', e.target.value)}
+                      placeholder="Enter phone number"
+                      className="border-2 border-primary/20 focus:border-primary focus:ring-primary h-11"
+                    />
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label className="text-dark-gray font-semibold">Net Amount for Commission</Label>
+                    <div className="flex items-center gap-2 p-3 bg-green-50 border-2 border-green-200 rounded-lg">
+                      <DollarSign className="h-4 w-4 text-green-600" />
+                      <span className="font-bold text-green-600">
+                        {formatCurrency(formData.service_price - (formData.external_worker_payment || 0))}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Commission will be calculated on this amount
+                    </p>
+                  </div>
+                </div>
               </div>
               
               {/* Payment Information Section */}
@@ -1927,7 +2220,7 @@ export default function Services() {
                   <div className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4 text-green-600" />
                     <span className="text-sm font-medium text-green-600">
-                      +{formatCurrency((formData.service_price * (formData.commission_rate ?? 0)) / 100)}
+                      +{formatCurrency(((formData.service_price - (formData.external_worker_payment || 0)) * (formData.commission_rate ?? 0)) / 100)}
                     </span>
                   </div>
                       </div>

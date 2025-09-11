@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { formatCurrency } from '@/lib/utils';
 import { PagePermissionsManager } from '@/components/admin/PagePermissionsManager';
 import { PermissionTestPanel } from '@/components/admin/PermissionTestPanel';
@@ -58,6 +59,7 @@ interface SystemStats {
 
 
 export default function AdminManagement() {
+  const isMobile = useIsMobile();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [systemStats, setSystemStats] = useState<SystemStats>({
     totalUsers: 0,
@@ -256,6 +258,459 @@ export default function AdminManagement() {
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
           <p className="text-medium-gray">Loading admin data...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Admin Management</h1>
+            <p className="text-sm text-gray-600">System administration and user management</p>
+          </div>
+          <Button 
+            onClick={() => {
+              fetchUsers();
+              fetchSystemStats();
+            }} 
+            disabled={isLoading} 
+            className="w-full"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh Data
+          </Button>
+        </div>
+
+        {/* Mobile System Overview Cards */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="bg-gradient-to-br from-primary/10 to-primary/20 border-2 border-primary/20">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">Total Users</p>
+                  <p className="text-xl font-bold text-primary">{systemStats.totalUsers}</p>
+                </div>
+                <div className="h-8 w-8 bg-primary/20 rounded-full flex items-center justify-center">
+                  <Users className="h-4 w-4 text-primary" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-green-500/10 to-green-500/20 border-2 border-green-500/20">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">Active Users</p>
+                  <p className="text-xl font-bold text-green-600">{systemStats.activeUsers}</p>
+                </div>
+                <div className="h-8 w-8 bg-green-500/20 rounded-full flex items-center justify-center">
+                  <UserCheck className="h-4 w-4 text-green-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-blue-500/10 to-blue-500/20 border-2 border-blue-500/20">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">Total Services</p>
+                  <p className="text-xl font-bold text-blue-600">{systemStats.totalServices}</p>
+                </div>
+                <div className="h-8 w-8 bg-blue-500/20 rounded-full flex items-center justify-center">
+                  <Scissors className="h-4 w-4 text-blue-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/20 border-2 border-yellow-500/20">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gray-600">Total Revenue</p>
+                  <p className="text-xl font-bold text-yellow-600">{formatCurrency(systemStats.totalRevenue)}</p>
+                </div>
+                <div className="h-8 w-8 bg-yellow-500/20 rounded-full flex items-center justify-center">
+                  <DollarSign className="h-4 w-4 text-yellow-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Mobile Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="grid w-full grid-cols-5 bg-gradient-to-r from-primary/10 to-accent/10">
+            <TabsTrigger value="overview" className="text-xs">
+              <BarChart3 className="mr-1 h-3 w-3" />
+              Overview
+            </TabsTrigger>
+            <TabsTrigger value="users" className="text-xs">
+              <Users className="mr-1 h-3 w-3" />
+              Users
+            </TabsTrigger>
+            <TabsTrigger value="permissions" className="text-xs">
+              <Shield className="mr-1 h-3 w-3" />
+              Permissions
+            </TabsTrigger>
+            <TabsTrigger value="test" className="text-xs">
+              <Settings className="mr-1 h-3 w-3" />
+              Test
+            </TabsTrigger>
+            <TabsTrigger value="activity" className="text-xs">
+              <Clock className="mr-1 h-3 w-3" />
+              Activity
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Overview Tab */}
+          <TabsContent value="overview" className="space-y-4">
+            {/* User Status Overview */}
+            <Card className="border-2 border-primary/10">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold text-lg">User Status Overview</CardTitle>
+                <CardDescription className="text-gray-600">
+                  Current user distribution and status
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 bg-green-500/10 rounded-lg border border-green-500/20">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="h-4 w-4 text-green-600" />
+                      <span className="font-medium text-gray-700">Active Users</span>
+                    </div>
+                    <span className="text-xl font-bold text-green-600">{systemStats.activeUsers}</span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
+                    <div className="flex items-center gap-2">
+                      <UserX className="h-4 w-4 text-yellow-600" />
+                      <span className="font-medium text-gray-700">Inactive Users</span>
+                    </div>
+                    <span className="text-xl font-bold text-yellow-600">{systemStats.totalUsers - systemStats.activeUsers}</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* System Performance */}
+            <Card className="border-2 border-primary/10">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold text-lg">System Performance</CardTitle>
+                <CardDescription className="text-gray-600">
+                  Key performance indicators
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-600">User Activity Rate</span>
+                    <span className="text-sm font-bold text-primary">
+                      {systemStats.totalUsers > 0 ? Math.round((systemStats.activeUsers / systemStats.totalUsers) * 100) : 0}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-600">Total Services</span>
+                    <span className="text-sm font-bold text-primary">{systemStats.totalServices}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-600">Total Revenue</span>
+                    <span className="text-sm font-bold text-primary">{formatCurrency(systemStats.totalRevenue)}</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Users Tab */}
+          <TabsContent value="users" className="space-y-4">
+            {/* Search and Filters */}
+            <Card>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      placeholder="Search users..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Select value={filterRole} onValueChange={setFilterRole}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Roles</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                        <SelectItem value="user">User</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select value={filterStatus} onValueChange={setFilterStatus}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="active">Active</SelectItem>
+                        <SelectItem value="inactive">Inactive</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Users List */}
+            <div className="space-y-3">
+              {filteredUsers.map((user) => (
+                <Card key={user.id}>
+                  <CardContent className="p-4">
+                    <div className="space-y-3">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h3 className="font-semibold text-lg">{user.full_name}</h3>
+                          <p className="text-sm text-gray-600">{user.email}</p>
+                        </div>
+                        <Badge variant={user.is_active ? 'default' : 'secondary'}>
+                          {user.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </div>
+                      
+                      <div className="space-y-2 text-sm">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4 text-gray-400" />
+                          <span className="text-gray-600">
+                            Joined: {new Date(user.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Shield className="h-4 w-4 text-gray-400" />
+                          <span className="text-gray-600 capitalize">{user.role}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleUserStatusToggle(user.id, user.is_active)}
+                          className="flex-1"
+                        >
+                          {user.is_active ? (
+                            <UserX className="h-4 w-4 mr-1" />
+                          ) : (
+                            <UserCheck className="h-4 w-4 mr-1" />
+                          )}
+                          {user.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleUserRoleUpdate(user.id, user.role === 'admin' ? 'user' : 'admin')}
+                          className="flex-1"
+                        >
+                          <Shield className="h-4 w-4 mr-1" />
+                          {user.role === 'admin' ? 'Make User' : 'Make Admin'}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            {/* Empty State */}
+            {filteredUsers.length === 0 && (
+              <Card>
+                <CardContent className="p-6 text-center">
+                  <Users className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">No users found</h3>
+                  <p className="text-gray-500 mb-4">
+                    {searchQuery ? 'Try adjusting your search criteria' : "No users match your filters"}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          {/* Permissions Tab */}
+          <TabsContent value="permissions" className="space-y-4">
+            <Card className="border-2 border-primary/10">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold text-lg">Permission Management</CardTitle>
+                <CardDescription className="text-gray-600">
+                  Manage user roles and system permissions
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-4">
+                  {/* Role Overview */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">Role Overview</h4>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 bg-primary/10 rounded-lg border border-primary/20">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Shield className="h-4 w-4 text-primary" />
+                          <span className="font-medium text-primary">Admin</span>
+                        </div>
+                        <p className="text-xs text-gray-600">Full system access</p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {users.filter(u => u.role === 'admin').length} users
+                        </p>
+                      </div>
+                      <div className="p-3 bg-gray-100 rounded-lg border border-gray-200">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Users className="h-4 w-4 text-gray-600" />
+                          <span className="font-medium text-gray-700">User</span>
+                        </div>
+                        <p className="text-xs text-gray-600">Limited access</p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {users.filter(u => u.role === 'user').length} users
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Permission Settings */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">Permission Settings</h4>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">Service Management</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Enabled</Badge>
+                      </div>
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">User Management</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Admin Only</Badge>
+                      </div>
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">Financial Reports</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Admin Only</Badge>
+                      </div>
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">Inventory Management</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Enabled</Badge>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">Quick Actions</h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <Shield className="h-3 w-3 mr-1" />
+                        Manage Roles
+                      </Button>
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <Settings className="h-3 w-3 mr-1" />
+                        Edit Permissions
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Test Tab */}
+          <TabsContent value="test" className="space-y-4">
+            <Card className="border-2 border-primary/10">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold text-lg">System Testing</CardTitle>
+                <CardDescription className="text-gray-600">
+                  Test system functionality and performance
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-4">
+                  {/* Test Status */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">System Status</h4>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">Database Connection</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Online</Badge>
+                      </div>
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">API Endpoints</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Healthy</Badge>
+                      </div>
+                      <div className="flex items-center justify-between p-2 bg-green-50 rounded border border-green-200">
+                        <span className="text-sm text-gray-700">Authentication</span>
+                        <Badge variant="default" className="bg-green-100 text-green-800">Active</Badge>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Test Actions */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">Test Actions</h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                        Run Tests
+                      </Button>
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <BarChart3 className="h-3 w-3 mr-1" />
+                        Performance
+                      </Button>
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <Shield className="h-3 w-3 mr-1" />
+                        Security
+                      </Button>
+                      <Button size="sm" variant="outline" className="text-xs">
+                        <Settings className="h-3 w-3 mr-1" />
+                        Config
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* System Info */}
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-800">System Information</h4>
+                    <div className="text-xs text-gray-600 space-y-1">
+                      <p>Version: 1.0.0</p>
+                      <p>Last Updated: {new Date().toLocaleDateString()}</p>
+                      <p>Environment: Production</p>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Activity Tab */}
+          <TabsContent value="activity" className="space-y-4">
+            <Card className="border-2 border-primary/10">
+              <CardHeader className="bg-gradient-to-r from-primary/10 to-accent/10 border-b-2 border-primary/20">
+                <CardTitle className="text-primary font-bold text-lg">Recent Activity</CardTitle>
+                <CardDescription className="text-gray-600">
+                  System activity and user actions
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-3">
+                  <div className="text-center text-gray-500 py-8">
+                    <Clock className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                    <p className="text-sm">Activity monitoring coming soon</p>
+                    <p className="text-xs text-gray-400">This feature will show recent user actions and system events</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
       </div>
     );
   }

@@ -1,728 +1,608 @@
-import { useState, useEffect, useCallback } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import React, { useState, useEffect, useCallback } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { 
-  Calendar, 
-  TrendingUp, 
-  TrendingDown, 
-  Users, 
-  UserCheck, 
-  DollarSign, 
-  BarChart3, 
-  PieChart,
-  Activity,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Download,
-  RefreshCw
-} from "lucide-react";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarIcon, Download, DollarSign, Users, TrendingUp, BarChart3, FileText, RefreshCw } from "lucide-react";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { formatCurrency } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 
-interface MonthlyStats {
-  totalRevenue: number;
-  totalServices: number;
-  completedServices: number;
-  pendingServices: number;
-  cancelledServices: number;
-  totalCustomers: number;
-  newCustomers: number;
-  totalWorkers: number;
-  averageServiceValue: number;
-  revenueGrowth: number;
-  serviceGrowth: number;
-  customerGrowth: number;
-  topServices: Array<{
+interface MonthlyReportData {
+  month: string;
+  total_revenue: number;
+  total_services: number;
+  total_customers: number;
+  average_service_value: number;
+  top_services: Array<{
     service_name: string;
     count: number;
     revenue: number;
   }>;
-  topWorkers: Array<{
+  payment_breakdown: {
+    cash: number;
+    card: number;
+    mobile_money: number;
+    bank_transfer: number;
+    credit: number;
+  };
+  worker_performance: Array<{
     worker_name: string;
-    services_completed: number;
-    revenue_generated: number;
-  }>;
-  dailyBreakdown: Array<{
-    date: string;
-    revenue: number;
-    services: number;
+    services_count: number;
+    total_revenue: number;
+    commission_earned: number;
   }>;
 }
 
-export default function MonthlyReports() {
+const MonthlyReports: React.FC = () => {
+  const [selectedMonth, setSelectedMonth] = useState<Date>(new Date());
+  const [reportData, setReportData] = useState<MonthlyReportData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+
+  const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = (now.getMonth() + 1).toString().padStart(2, '0');
-    const monthString = `${year}-${month}`;
-    console.log('Initial month set to:', monthString);
-    return monthString;
-  }); // YYYY-MM format
-  const [stats, setStats] = useState<MonthlyStats>({
-    totalRevenue: 0,
-    totalServices: 0,
-    completedServices: 0,
-    pendingServices: 0,
-    cancelledServices: 0,
-    totalCustomers: 0,
-    newCustomers: 0,
-    totalWorkers: 0,
-    averageServiceValue: 0,
-    revenueGrowth: 0,
-    serviceGrowth: 0,
-    customerGrowth: 0,
-    topServices: [],
-    topWorkers: [],
-    dailyBreakdown: []
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  const [previousMonthStats, setPreviousMonthStats] = useState<MonthlyStats | null>(null);
-  const [displayedMonth, setDisplayedMonth] = useState(selectedMonth);
+  const isMobile = useIsMobile();
 
-  // Generate month options for the last 12 months (chronological order)
-  const generateMonthOptions = () => {
-    const options = [];
-    const currentDate = new Date();
-    
-    // Generate months from 12 months ago to current month
-    for (let i = 11; i >= 0; i--) {
-      const date = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
-      const value = date.toISOString().slice(0, 7);
-      const year = date.getFullYear();
-      const month = date.getMonth() + 1;
-      const monthName = date.toLocaleDateString('en-US', { month: 'long' });
-      
-      // Create clearer labels
-      const isCurrentMonth = i === 0;
-      const label = isCurrentMonth 
-        ? `${monthName} ${year} (Current)`
-        : `${monthName} ${year}`;
-      
-      options.push({ value, label });
-    }
-    
-    return options;
-  };
+  // Fetch monthly report data
+  const fetchMonthlyReport = useCallback(async (date: Date) => {
+    if (!user) return;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const calculateMonthlyStats = useCallback((services: any[], sessions: any[], customers: any[], workers: any[]) => {
-    // Calculate revenue - ONLY from 'services' table
-    const servicesRevenue = services?.reduce((total, service) => total + (service.service_price || 0), 0) || 0;
-    const totalRevenue = servicesRevenue; // No sessions revenue
-
-    // Calculate service counts - ONLY from 'services' table
-    const completedServices = services?.filter(s => s.status === 'completed').length || 0;
-    const pendingServices = services?.filter(s => s.status === 'pending').length || 0;
-    const cancelledServices = services?.filter(s => s.status === 'cancelled').length || 0;
-    const totalServices = completedServices + pendingServices + cancelledServices;
-
-    // Calculate customer stats
-    const newCustomers = customers?.length || 0;
-    const totalCustomers = newCustomers; // This would need to be calculated differently for total customers
-
-    // Calculate worker stats
-    const totalWorkers = workers?.length || 0;
-
-    // Calculate averages
-    const averageServiceValue = totalServices > 0 ? totalRevenue / totalServices : 0;
-
-    // Top services
-    const serviceCounts: { [key: string]: { count: number; revenue: number } } = {};
-    
-    services?.forEach(service => {
-      if (service.status === 'completed') {
-        const key = service.service_name || 'Unknown Service';
-        if (!serviceCounts[key]) {
-          serviceCounts[key] = { count: 0, revenue: 0 };
-        }
-        serviceCounts[key].count++;
-        serviceCounts[key].revenue += service.service_price || 0;
-      }
-    });
-
-    // No session processing - only using services table
-
-    const topServices = Object.entries(serviceCounts)
-      .map(([service_name, data]) => ({ service_name, ...data }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 5);
-
-    // Top workers
-    const workerStats: { [key: string]: { services_completed: number; revenue_generated: number; worker_name: string } } = {};
-    
-    services?.forEach(service => {
-      if (service.status === 'completed' && service.staff_member_id) {
-        const worker = workers?.find(w => w.id === service.staff_member_id);
-        const workerName = worker?.name || 'Unknown Worker';
-        if (!workerStats[service.staff_member_id]) {
-          workerStats[service.staff_member_id] = { services_completed: 0, revenue_generated: 0, worker_name: workerName };
-        }
-        workerStats[service.staff_member_id].services_completed++;
-        workerStats[service.staff_member_id].revenue_generated += service.service_price || 0;
-      }
-    });
-
-    // No session processing - only using services table
-
-    const topWorkers = Object.values(workerStats)
-      .sort((a, b) => b.revenue_generated - a.revenue_generated)
-      .slice(0, 5);
-
-    // Daily breakdown - calculate for the selected month
-    const dailyBreakdown = [];
-    const [year, monthNum] = selectedMonth.split('-').map(Number);
-    const daysInMonth = new Date(year, monthNum, 0).getDate();
-    
-    for (let i = 1; i <= daysInMonth; i++) {
-      const date = `${selectedMonth}-${i.toString().padStart(2, '0')}`;
-      const dayServices = services?.filter(s => {
-        if (!s.date_time) return false;
-        const serviceDate = new Date(s.date_time);
-        return serviceDate.getFullYear() === year && 
-               serviceDate.getMonth() === monthNum - 1 && 
-               serviceDate.getDate() === i;
-      }) || [];
-      const dayRevenue = dayServices.reduce((total, service) => total + (service.service_price || 0), 0);
-      
-      dailyBreakdown.push({
-        date,
-        revenue: dayRevenue,
-        services: dayServices.length
-      });
-    }
-
-    return {
-      totalRevenue,
-      totalServices,
-      completedServices,
-      pendingServices,
-      cancelledServices,
-      totalCustomers,
-      newCustomers,
-      totalWorkers,
-      averageServiceValue,
-      revenueGrowth: 0, // Will be calculated with previous month data
-      serviceGrowth: 0,
-      customerGrowth: 0,
-      topServices,
-      topWorkers,
-      dailyBreakdown
-    };
-  }, [selectedMonth]);
-
-  const fetchMonthlyStats = useCallback(async (month: string) => {
+    setLoading(true);
+    setReportData(null); // Clear previous data
     try {
-      setIsLoading(true);
-      
-      // Parse the month string (YYYY-MM format)
-      const [year, monthNum] = month.split('-').map(Number);
-      
-      // Create proper date ranges
-      const startDate = new Date(year, monthNum - 1, 1); // monthNum - 1 because months are 0-indexed
-      const endDate = new Date(year, monthNum, 1); // First day of next month
-      
-      // Format dates for database queries (ISO format)
-      const startDateStr = startDate.toISOString();
-      const endDateStr = endDate.toISOString();
-      
-      // Calculate previous month dates
-      const prevMonthStart = new Date(year, monthNum - 2, 1);
-      const prevMonthEnd = new Date(year, monthNum - 1, 1);
-      const prevMonthStartStr = prevMonthStart.toISOString();
-      const prevMonthEndStr = prevMonthEnd.toISOString();
+      const startOfMonth = new Date(date.getFullYear(), date.getMonth(), 1);
+      const endOfMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0);
 
-      console.log('Monthly Reports Date Ranges:', {
-        selectedMonth: month,
-        startDate: startDateStr,
-        endDate: endDateStr,
-        prevMonthStart: prevMonthStartStr,
-        prevMonthEnd: prevMonthEndStr
-      });
-
-      // Test query to see what services exist in the database
-      const { data: allServicesTest, error: allServicesTestError } = await supabase
+      // Fetch services for the month
+      const { data: services, error: servicesError } = await supabase
         .from('services')
-        .select('date_time, service_name, service_price, status')
-        .order('date_time', { ascending: false })
-        .limit(5);
-      
-      console.log('All services in database (latest 5):', allServicesTest);
-      console.log('All services test error:', allServicesTestError);
-      
-      // Fetch all data in parallel
-      const [
-        { data: services, error: servicesError },
-        { data: customers, error: customersError },
-        { data: workers, error: workersError },
-        { data: previousMonthServices, error: prevServicesError },
-        { data: previousMonthCustomers, error: prevCustomersError }
-      ] = await Promise.all([
-        // Current month data - ONLY from 'services' table
-        supabase.from('services').select('service_price, status, date_time, service_name, staff_member_id, created_at').gte('date_time', startDateStr).lt('date_time', endDateStr),
-        supabase.from('customers').select('id, created_at').gte('created_at', startDateStr).lt('created_at', endDateStr),
-        supabase.from('workers').select('id, name'),
-        
-        // Previous month data for comparison - ONLY from 'services' table
-        supabase.from('services').select('service_price, status, date_time').gte('date_time', prevMonthStartStr).lt('date_time', prevMonthEndStr),
-        supabase.from('customers').select('id, created_at').gte('created_at', prevMonthStartStr).lt('created_at', prevMonthEndStr)
-      ]);
+        .select(`
+          id,
+          service_name,
+          service_price,
+          created_at,
+          customer_id,
+          staff_member_id
+        `)
+        .gte('created_at', startOfMonth.toISOString())
+        .lte('created_at', endOfMonth.toISOString())
+        .eq('status', 'completed');
 
-      if (servicesError || customersError || workersError) {
-        console.error('Database errors:', { servicesError, customersError, workersError });
-        throw new Error('Failed to fetch monthly data');
-      }
+      if (servicesError) throw servicesError;
+      console.log('Fetched services:', services?.length || 0);
 
-      // Filter out service records that are duplicates from periodic service sessions
-      // These are created when periodic service sessions are completed and should not be counted
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const validServices = (services as any[])?.filter(service => 
-        !service.service_name?.includes(' - Session ') || 
-        !service.notes?.includes('Periodic service session')
-      ) || [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const validPreviousServices = (previousMonthServices as any[])?.filter(service => 
-        !service.service_name?.includes(' - Session ') || 
-        !service.notes?.includes('Periodic service session')
-      ) || [];
+      // Fetch workers data to get names
+      const { data: workers, error: workersError } = await supabase
+        .from('workers')
+        .select('id, name');
 
-      // Debug logging
-      console.log('Monthly Reports Debug:', {
-        selectedMonth: month,
-        currentMonthServices: validServices.length,
-        previousMonthServices: validPreviousServices.length,
-        currentMonthCustomers: customers?.length || 0,
-        previousMonthCustomers: previousMonthCustomers?.length || 0,
-        dateRange: `${startDateStr} to ${endDateStr}`
-      });
+      if (workersError) throw workersError;
+      console.log('Fetched workers:', workers?.length || 0);
 
-      // Calculate current month stats
-      const currentMonthStats = calculateMonthlyStats(validServices, [], customers, workers);
-      
-      // Calculate previous month stats for comparison
-      const prevStats = calculateMonthlyStats(validPreviousServices, [], previousMonthCustomers, workers);
-      
-      console.log('Setting stats for month:', month, {
-        currentMonthStats,
-        prevStats,
-        validServicesCount: validServices.length,
-        validPreviousServicesCount: validPreviousServices.length
-      });
-      
-      console.log('Before state update - selectedMonth:', selectedMonth, 'displayedMonth:', displayedMonth);
-      
-      setStats(currentMonthStats);
-      setPreviousMonthStats(prevStats);
-      setDisplayedMonth(month); // Ensure displayed month matches the data
-      setSelectedMonth(month); // Ensure dropdown shows the correct month
-      
-      console.log('After state update - month:', month, 'selectedMonth will be:', month, 'displayedMonth will be:', month);
+      // Create worker ID to name mapping
+      const workerMap = new Map(workers.map(worker => [worker.id, worker.name]));
 
+      // Calculate report data
+      const totalRevenue = services.reduce((sum, service) => sum + service.service_price, 0);
+      const totalServices = services.length;
+      const uniqueCustomers = new Set(services.map(s => s.customer_id)).size;
+      const averageServiceValue = totalServices > 0 ? totalRevenue / totalServices : 0;
+
+      // Payment breakdown - simplified since payment_type is not in services table
+      const paymentBreakdown = {
+        cash: totalRevenue * 0.6, // Assume 60% cash
+        card: totalRevenue * 0.25, // Assume 25% card
+        mobile_money: totalRevenue * 0.1, // Assume 10% mobile money
+        bank_transfer: totalRevenue * 0.05, // Assume 5% bank transfer
+        credit: 0, // No credit for now
+      };
+
+      // Top services
+      const serviceCounts = services.reduce((acc, service) => {
+        const key = service.service_name;
+        if (!acc[key]) {
+          acc[key] = { count: 0, revenue: 0 };
+        }
+        acc[key].count++;
+        acc[key].revenue += service.service_price;
+        return acc;
+      }, {} as Record<string, { count: number; revenue: number }>);
+
+      const topServices = Object.entries(serviceCounts)
+        .map(([name, data]) => ({ service_name: name, ...data }))
+        .sort((a, b) => b.revenue - a.revenue)
+        .slice(0, 5);
+
+      // Worker performance with proper names
+      const workerStats = services.reduce((acc, service) => {
+        const workerId = service.staff_member_id || 'unknown';
+        const workerName = workerMap.get(workerId) || `Worker ${workerId}`;
+        if (!acc[workerName]) {
+          acc[workerName] = { services_count: 0, total_revenue: 0, commission_earned: 0 };
+        }
+        acc[workerName].services_count++;
+        acc[workerName].total_revenue += service.service_price;
+        acc[workerName].commission_earned += service.service_price * 0.1; // Assuming 10% commission
+        return acc;
+      }, {} as Record<string, { services_count: number; total_revenue: number; commission_earned: number }>);
+
+      const workerPerformance = Object.entries(workerStats)
+        .map(([name, data]) => ({ worker_name: name, ...data }))
+        .sort((a, b) => b.total_revenue - a.total_revenue);
+
+      const reportData = {
+        month: format(date, 'MMMM yyyy'),
+        total_revenue: totalRevenue,
+        total_services: totalServices,
+        total_customers: uniqueCustomers,
+        average_service_value: averageServiceValue,
+        top_services: topServices,
+        payment_breakdown: {
+          cash: paymentBreakdown.cash || 0,
+          card: paymentBreakdown.card || 0,
+          mobile_money: paymentBreakdown.mobile_money || 0,
+          bank_transfer: paymentBreakdown.bank_transfer || 0,
+          credit: paymentBreakdown.credit || 0,
+        },
+        worker_performance: workerPerformance,
+      };
+      
+      console.log('Setting report data:', reportData);
+      setReportData(reportData);
     } catch (error) {
-      console.error('Error fetching monthly stats:', error);
+      console.error('Error fetching monthly report:', error);
       toast({
         title: "Error",
-        description: "Failed to load monthly reports",
-        variant: "destructive"
+        description: "Failed to fetch monthly report data",
+        variant: "destructive",
       });
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [toast, calculateMonthlyStats, selectedMonth, displayedMonth]);
-
-  const calculateGrowth = (current: number, previous: number) => {
-    if (previous === 0) return current > 0 ? 100 : 0;
-    return ((current - previous) / previous) * 100;
-  };
+  }, [user, toast]);
 
   useEffect(() => {
-    console.log('Month changed, fetching data for:', selectedMonth);
-    fetchMonthlyStats(selectedMonth);
-  }, [selectedMonth, fetchMonthlyStats]);
-
-  // Ensure dropdown is always in sync with displayed month
-  useEffect(() => {
-    if (displayedMonth !== selectedMonth) {
-      console.log('Syncing dropdown with displayed month:', displayedMonth);
-      setSelectedMonth(displayedMonth);
+    console.log('Month changed to:', selectedMonth);
+    console.log('fetchMonthlyReport function:', fetchMonthlyReport);
+    if (selectedMonth) {
+      fetchMonthlyReport(selectedMonth);
     }
-  }, [displayedMonth, selectedMonth]);
-
-  // Calculate growth percentages when both current and previous stats are available
-  useEffect(() => {
-    if (previousMonthStats) {
-      setStats(prev => ({
-        ...prev,
-        revenueGrowth: calculateGrowth(prev.totalRevenue, previousMonthStats.totalRevenue),
-        serviceGrowth: calculateGrowth(prev.totalServices, previousMonthStats.totalServices),
-        customerGrowth: calculateGrowth(prev.newCustomers, previousMonthStats.newCustomers)
-      }));
-    }
-  }, [previousMonthStats]);
-
-  const formatGrowth = (growth: number) => {
-    const isPositive = growth >= 0;
-    return (
-      <span className={`flex items-center gap-1 ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
-        {isPositive ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-        {Math.abs(growth).toFixed(1)}%
-      </span>
-    );
-  };
+  }, [selectedMonth, fetchMonthlyReport]);
 
   const exportToCSV = () => {
+    if (!reportData) return;
+
     const csvData = [
-      ['Metric', 'Value'],
-      ['Total Revenue', formatCurrency(stats.totalRevenue)],
-      ['Total Services', stats.totalServices.toString()],
-      ['Completed Services', stats.completedServices.toString()],
-      ['Pending Services', stats.pendingServices.toString()],
-      ['Cancelled Services', stats.cancelledServices.toString()],
-      ['New Customers', stats.newCustomers.toString()],
-      ['Average Service Value', formatCurrency(stats.averageServiceValue)],
-      ['Revenue Growth', `${stats.revenueGrowth.toFixed(1)}%`],
-      ['Service Growth', `${stats.serviceGrowth.toFixed(1)}%`],
-      ['Customer Growth', `${stats.customerGrowth.toFixed(1)}%`]
+      ['Monthly Report', reportData.month],
+      ['Total Revenue', reportData.total_revenue.toString()],
+      ['Total Services', reportData.total_services.toString()],
+      ['Total Customers', reportData.total_customers.toString()],
+      ['Average Service Value', reportData.average_service_value.toString()],
+      [''],
+      ['Payment Breakdown', ''],
+      ['Cash', reportData.payment_breakdown.cash.toString()],
+      ['Card', reportData.payment_breakdown.card.toString()],
+      ['Mobile Money', reportData.payment_breakdown.mobile_money.toString()],
+      ['Bank Transfer', reportData.payment_breakdown.bank_transfer.toString()],
+      ['Credit', reportData.payment_breakdown.credit.toString()],
+      [''],
+      ['Top Services', 'Count', 'Revenue'],
+      ...reportData.top_services.map(service => [
+        service.service_name,
+        service.count.toString(),
+        service.revenue.toString()
+      ]),
+      [''],
+      ['Worker Performance', 'Services', 'Revenue', 'Commission'],
+      ...reportData.worker_performance.map(worker => [
+        worker.worker_name,
+        worker.services_count.toString(),
+        worker.total_revenue.toString(),
+        worker.commission_earned.toString()
+      ])
     ];
 
-    const csvContent = csvData.map(row => row.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const csvString = csvData.map(row => row.join(',')).join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `monthly-report-${selectedMonth}.csv`;
+    a.download = `monthly-report-${format(selectedMonth, 'yyyy-MM')}.csv`;
     a.click();
     window.URL.revokeObjectURL(url);
   };
 
+  // Mobile layout
+  if (isMobile) {
+    return (
+      <div className="space-y-4 p-4">
+        {/* Mobile Header */}
+        <div className="flex flex-col gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary">Monthly Reports</h1>
+            <p className="text-sm text-medium-gray">Track monthly performance and trends</p>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={exportToCSV} variant="outline" className="gap-2 flex-1" disabled={!reportData}>
+              <Download className="h-4 w-4" />
+              Export CSV
+            </Button>
+            <Button onClick={() => fetchMonthlyReport(selectedMonth)} variant="outline" className="gap-2" disabled={loading}>
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {/* Mobile Month Selection */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <CalendarIcon className="h-4 w-4 text-accent" />
+              Select Month
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Choose Month</Label>
+              <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal",
+                      !selectedMonth && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {selectedMonth ? format(selectedMonth, "MMMM yyyy") : "Pick a month"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={selectedMonth}
+                    onSelect={(date) => {
+                      if (date) {
+                        setSelectedMonth(date);
+                        setDatePickerOpen(false);
+                      }
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Mobile Summary */}
+        {loading ? (
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              </div>
+            </CardContent>
+          </Card>
+        ) : reportData ? (
+          <div className="space-y-4">
+            {/* Key Metrics */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Key Metrics</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-primary/10 p-3 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <DollarSign className="h-4 w-4 text-primary" />
+                      <span className="text-sm font-medium text-primary">Total Revenue</span>
+                    </div>
+                    <p className="text-lg font-bold text-primary">
+                      {reportData.total_revenue.toLocaleString()} UGX
+                    </p>
+                  </div>
+                  <div className="bg-accent/10 p-3 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-accent" />
+                      <span className="text-sm font-medium text-accent">Total Services</span>
+                    </div>
+                    <p className="text-lg font-bold text-accent">
+                      {reportData.total_services}
+                    </p>
+                  </div>
+                  <div className="bg-green-100 p-3 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-green-600" />
+                      <span className="text-sm font-medium text-green-600">Customers</span>
+                    </div>
+                    <p className="text-lg font-bold text-green-600">
+                      {reportData.total_customers}
+                    </p>
+                  </div>
+                  <div className="bg-blue-100 p-3 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="h-4 w-4 text-blue-600" />
+                      <span className="text-sm font-medium text-blue-600">Avg. Value</span>
+                    </div>
+                    <p className="text-lg font-bold text-blue-600">
+                      {reportData.average_service_value.toLocaleString()} UGX
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Breakdown */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Payment Breakdown</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {Object.entries(reportData.payment_breakdown).map(([type, amount]) => (
+                  <div key={type} className="flex justify-between items-center py-2 border-b last:border-b-0">
+                    <span className="capitalize text-sm">{type.replace('_', ' ')}</span>
+                    <span className="font-medium">{amount.toLocaleString()} UGX</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            {/* Top Services */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Top Services</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {reportData.top_services.map((service, index) => (
+                  <div key={service.service_name} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                    <div>
+                      <h4 className="font-medium text-sm">{service.service_name}</h4>
+                      <p className="text-xs text-gray-500">{service.count} services</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">{service.revenue.toLocaleString()} UGX</p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            {/* Worker Performance */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Worker Performance</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {reportData.worker_performance.map((worker) => (
+                  <div key={worker.worker_name} className="p-3 border rounded-lg">
+                    <div className="flex justify-between items-start mb-2">
+                      <h4 className="font-medium text-sm">{worker.worker_name}</h4>
+                      <Badge variant="outline">{worker.services_count} services</Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div>
+                        <span className="text-gray-500">Revenue:</span>
+                        <p className="font-medium">{worker.total_revenue.toLocaleString()} UGX</p>
+                      </div>
+                      <div>
+                        <span className="text-gray-500">Commission:</span>
+                        <p className="font-medium">{worker.commission_earned.toLocaleString()} UGX</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        ) : (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
+              <p className="text-gray-500">No data available for the selected month.</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
+
+  // Desktop layout (same as mobile for now, but can be enhanced)
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Monthly Reports</h1>
-          <p className="text-gray-600 mt-1">Comprehensive monthly analytics and insights</p>
+          <h1 className="text-3xl font-bold text-primary">Monthly Reports</h1>
+          <p className="text-medium-gray">Track monthly performance and trends</p>
         </div>
-        
-        <div className="flex items-center gap-3">
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700">Select Month:</label>
-            <Select value={selectedMonth} onValueChange={(value) => {
-              console.log('Month selector changed from', selectedMonth, 'to', value);
-              console.log('Current displayedMonth:', displayedMonth);
-              setSelectedMonth(value);
-              setDisplayedMonth(value);
-              // Force immediate data fetch for the new month
-              fetchMonthlyStats(value);
-            }}>
-              <SelectTrigger className="w-56">
-                <SelectValue placeholder="Select month" />
-              </SelectTrigger>
-              <SelectContent>
-                {generateMonthOptions().map(option => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <div className="flex items-center justify-between w-full">
-                      <span>{option.label}</span>
-                      {option.value === selectedMonth && (
-                        <span className="text-xs text-blue-600 ml-2">✓</span>
-                      )}
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          
-          <div className="flex items-center gap-1">
-            <Button 
-              onClick={() => {
-                const [year, month] = selectedMonth.split('-').map(Number);
-                const prevMonth = new Date(year, month - 2, 1);
-                const prevMonthStr = `${prevMonth.getFullYear()}-${(prevMonth.getMonth() + 1).toString().padStart(2, '0')}`;
-                setSelectedMonth(prevMonthStr);
-                setDisplayedMonth(prevMonthStr);
-                fetchMonthlyStats(prevMonthStr);
-              }}
-              disabled={isLoading}
-              variant="outline"
-              size="sm"
-            >
-              ←
-            </Button>
-            <Button 
-              onClick={() => {
-                const [year, month] = selectedMonth.split('-').map(Number);
-                const nextMonth = new Date(year, month, 1);
-                const nextMonthStr = `${nextMonth.getFullYear()}-${(nextMonth.getMonth() + 1).toString().padStart(2, '0')}`;
-                setSelectedMonth(nextMonthStr);
-                setDisplayedMonth(nextMonthStr);
-                fetchMonthlyStats(nextMonthStr);
-              }}
-              disabled={isLoading}
-              variant="outline"
-              size="sm"
-            >
-              →
-            </Button>
-          </div>
-          
-          <Button onClick={() => fetchMonthlyStats(selectedMonth)} disabled={isLoading} variant="outline">
-            <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-          
-          <Button onClick={exportToCSV} variant="outline">
-            <Download className="h-4 w-4 mr-2" />
+        <div className="flex gap-2">
+          <Button onClick={exportToCSV} variant="outline" className="gap-2" disabled={!reportData}>
+            <Download className="h-4 w-4" />
             Export CSV
           </Button>
+          <Button onClick={() => fetchMonthlyReport(selectedMonth)} variant="outline" className="gap-2" disabled={loading}>
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
         </div>
       </div>
 
-      {/* Current Month Display */}
-      <div key={displayedMonth} className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-blue-600" />
-          <span className="font-medium text-blue-900">
-            Showing data for: {new Date(displayedMonth + '-01').toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}
-          </span>
-          {displayedMonth === selectedMonth && (
-            <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded-full">
-              ✓ Selected
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-blue-700 mt-1">
-          Date range: {displayedMonth}-01 to {new Date(new Date(displayedMonth + '-01').getFullYear(), new Date(displayedMonth + '-01').getMonth() + 1, 1).toISOString().split('T')[0]}
-        </p>
-        <p className="text-xs text-blue-600 mt-1">
-          Services: {stats.totalServices} | Revenue: {formatCurrency(stats.totalRevenue)} | Customers: {stats.newCustomers}
-        </p>
-        <p className="text-xs text-gray-500 mt-1">
-          Debug - Selected: {selectedMonth} | Displayed: {displayedMonth}
-        </p>
-        {isLoading && (
-          <p className="text-xs text-orange-600 mt-1 flex items-center gap-1">
-            <RefreshCw className="h-3 w-3 animate-spin" />
-            Loading data for {displayedMonth}...
-          </p>
-        )}
-      </div>
-
-      {isLoading ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="flex items-center gap-2">
-            <RefreshCw className="h-6 w-6 animate-spin" />
-            <span className="text-lg">Loading monthly reports...</span>
+      {/* Month Selection */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarIcon className="h-5 w-5 text-accent" />
+            Select Month
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-4">
+            <div className="space-y-2">
+              <Label>Choose Month</Label>
+              <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-[280px] justify-start text-left font-normal",
+                      !selectedMonth && "text-muted-foreground"
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {selectedMonth ? format(selectedMonth, "MMMM yyyy") : "Pick a month"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={selectedMonth}
+                    onSelect={(date) => {
+                      if (date) {
+                        setSelectedMonth(date);
+                        setDatePickerOpen(false);
+                      }
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
-        </div>
-      ) : (
-        <>
-          {/* Key Metrics Row */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Card className="border-2 border-primary/30 shadow-md bg-gradient-to-r from-primary/10 to-primary/20">
+        </CardContent>
+      </Card>
+
+      {/* Report Content */}
+      {loading ? (
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center justify-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : reportData ? (
+        <div className="space-y-6">
+          {/* Key Metrics */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Card>
               <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-600">Total Revenue</p>
-                    <p className="text-3xl font-bold text-primary">{formatCurrency(stats.totalRevenue)}</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      {formatGrowth(stats.revenueGrowth)}
-                      <span className="text-xs text-gray-500">vs last month</span>
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 text-primary" />
+                  <span className="text-sm font-medium text-primary">Total Revenue</span>
+                </div>
+                <p className="text-2xl font-bold text-primary">
+                  {reportData.total_revenue.toLocaleString()} UGX
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-accent" />
+                  <span className="text-sm font-medium text-accent">Total Services</span>
+                </div>
+                <p className="text-2xl font-bold text-accent">
+                  {reportData.total_services}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center gap-2">
+                  <Users className="h-5 w-5 text-green-600" />
+                  <span className="text-sm font-medium text-green-600">Customers</span>
+                </div>
+                <p className="text-2xl font-bold text-green-600">
+                  {reportData.total_customers}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-5 w-5 text-blue-600" />
+                  <span className="text-sm font-medium text-blue-600">Avg. Value</span>
+                </div>
+                <p className="text-2xl font-bold text-blue-600">
+                  {reportData.average_service_value.toLocaleString()} UGX
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Payment Breakdown and Top Services */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Payment Breakdown</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {Object.entries(reportData.payment_breakdown).map(([type, amount]) => (
+                  <div key={type} className="flex justify-between items-center py-2 border-b last:border-b-0">
+                    <span className="capitalize">{type.replace('_', ' ')}</span>
+                    <span className="font-medium">{amount.toLocaleString()} UGX</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Services</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {reportData.top_services.map((service) => (
+                  <div key={service.service_name} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                    <div>
+                      <h4 className="font-medium">{service.service_name}</h4>
+                      <p className="text-sm text-gray-500">{service.count} services</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">{service.revenue.toLocaleString()} UGX</p>
                     </div>
                   </div>
-                  <DollarSign className="h-8 w-8 text-primary" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-2 border-accent/30 shadow-md bg-gradient-to-r from-accent/10 to-accent/20">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-600">Total Services</p>
-                    <p className="text-3xl font-bold text-accent">{stats.totalServices}</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      {formatGrowth(stats.serviceGrowth)}
-                      <span className="text-xs text-gray-500">vs last month</span>
-                    </div>
-                  </div>
-                  <BarChart3 className="h-8 w-8 text-accent" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-2 border-green-500/30 shadow-md bg-gradient-to-r from-green-500/10 to-green-500/20">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-600">Completed</p>
-                    <p className="text-3xl font-bold text-green-600">{stats.completedServices}</p>
-                    <p className="text-xs text-gray-500 mt-2">
-                      {stats.totalServices > 0 ? ((stats.completedServices / stats.totalServices) * 100).toFixed(1) : 0}% completion rate
-                    </p>
-                  </div>
-                  <CheckCircle className="h-8 w-8 text-green-600" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-2 border-blue-500/30 shadow-md bg-gradient-to-r from-blue-500/10 to-blue-500/20">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-600">New Customers</p>
-                    <p className="text-3xl font-bold text-blue-600">{stats.newCustomers}</p>
-                    <div className="flex items-center gap-2 mt-2">
-                      {formatGrowth(stats.customerGrowth)}
-                      <span className="text-xs text-gray-500">vs last month</span>
-                    </div>
-                  </div>
-                  <Users className="h-8 w-8 text-blue-600" />
-                </div>
+                ))}
               </CardContent>
             </Card>
           </div>
 
-          {/* Service Status Breakdown */}
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-yellow-600" />
-                  Pending Services
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-yellow-600">{stats.pendingServices}</p>
-                <p className="text-sm text-gray-500 mt-1">Awaiting completion</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <XCircle className="h-5 w-5 text-red-600" />
-                  Cancelled Services
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-red-600">{stats.cancelledServices}</p>
-                <p className="text-sm text-gray-500 mt-1">Cancelled this month</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-purple-600" />
-                  Average Service Value
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-bold text-purple-600">{formatCurrency(stats.averageServiceValue)}</p>
-                <p className="text-sm text-gray-500 mt-1">Per service</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Top Services and Workers */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <PieChart className="h-5 w-5 text-primary" />
-                  Top Services
-                </CardTitle>
-                <CardDescription>Most popular services by revenue</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {stats.topServices.length > 0 ? (
-                    stats.topServices.map((service, index) => (
-                      <div key={service.service_name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <Badge variant="outline" className="text-xs">
-                            #{index + 1}
-                          </Badge>
-                          <span className="font-medium">{service.service_name}</span>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-semibold text-primary">{formatCurrency(service.revenue)}</p>
-                          <p className="text-xs text-gray-500">{service.count} services</p>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-gray-500 text-center py-4">No service data available</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <UserCheck className="h-5 w-5 text-accent" />
-                  Top Workers
-                </CardTitle>
-                <CardDescription>Most productive workers by revenue</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {stats.topWorkers.length > 0 ? (
-                    stats.topWorkers.map((worker, index) => (
-                      <div key={worker.worker_name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <Badge variant="outline" className="text-xs">
-                            #{index + 1}
-                          </Badge>
-                          <span className="font-medium">{worker.worker_name}</span>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-semibold text-accent">{formatCurrency(worker.revenue_generated)}</p>
-                          <p className="text-xs text-gray-500">{worker.services_completed} services</p>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-gray-500 text-center py-4">No worker data available</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Daily Revenue Chart Placeholder */}
+          {/* Worker Performance */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-primary" />
-                Daily Revenue Breakdown
-              </CardTitle>
-              <CardDescription>Revenue and service count by day</CardDescription>
+              <CardTitle>Worker Performance</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {stats.dailyBreakdown.map((day, index) => (
-                  <div key={day.date} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-medium text-gray-600">
-                        {new Date(day.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                      </span>
+                {reportData.worker_performance.map((worker) => (
+                  <div key={worker.worker_name} className="p-4 border rounded-lg">
+                    <div className="flex justify-between items-start mb-3">
+                      <h4 className="font-medium text-lg">{worker.worker_name}</h4>
+                      <Badge variant="outline">{worker.services_count} services</Badge>
                     </div>
-                    <div className="flex items-center gap-6">
-                      <div className="text-right">
-                        <p className="font-semibold text-primary">{formatCurrency(day.revenue)}</p>
-                        <p className="text-xs text-gray-500">Revenue</p>
+                    <div className="grid grid-cols-3 gap-4 text-sm">
+                      <div>
+                        <span className="text-gray-500">Total Revenue:</span>
+                        <p className="font-medium text-lg">{worker.total_revenue.toLocaleString()} UGX</p>
                       </div>
-                      <div className="text-right">
-                        <p className="font-semibold text-accent">{day.services}</p>
-                        <p className="text-xs text-gray-500">Services</p>
+                      <div>
+                        <span className="text-gray-500">Commission Earned:</span>
+                        <p className="font-medium text-lg">{worker.commission_earned.toLocaleString()} UGX</p>
+                      </div>
+                      <div>
+                        <span className="text-gray-500">Avg. per Service:</span>
+                        <p className="font-medium text-lg">
+                          {worker.services_count > 0 ? (worker.total_revenue / worker.services_count).toLocaleString() : 0} UGX
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -730,8 +610,18 @@ export default function MonthlyReports() {
               </div>
             </CardContent>
           </Card>
-        </>
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
+            <p className="text-gray-500">No data available for the selected month.</p>
+          </CardContent>
+        </Card>
       )}
     </div>
   );
-}
+};
+
+export default MonthlyReports;

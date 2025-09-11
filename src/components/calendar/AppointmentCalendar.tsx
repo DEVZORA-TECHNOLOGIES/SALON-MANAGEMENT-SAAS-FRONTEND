@@ -85,11 +85,16 @@ export function AppointmentCalendar({ services, sessions = [], onServiceClick, o
   const servicesByDate = useMemo(() => {
     const grouped: { [key: string]: PeriodicService[] } = {};
     
-    // First, handle old appointment_datetime field
+    // First, handle old appointment_datetime field - fix timezone issue
     services.forEach(service => {
       if (service.appointment_datetime) {
+        // Parse datetime in local timezone to avoid UTC offset
         const date = new Date(service.appointment_datetime);
-        const dateKey = date.toISOString().split('T')[0];
+        // Use local date components to avoid timezone issues
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const dateKey = `${year}-${month}-${day}`;
         
         if (!grouped[dateKey]) {
           grouped[dateKey] = [];
@@ -119,15 +124,23 @@ export function AppointmentCalendar({ services, sessions = [], onServiceClick, o
     return grouped;
   }, [services, sessions]);
 
-  // Get services for a specific date
+  // Get services for a specific date - fix timezone issue
   const getServicesForDate = (date: Date) => {
-    const dateKey = date.toISOString().split('T')[0];
+    // Use local date components to avoid timezone issues
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateKey = `${year}-${month}-${day}`;
     return servicesByDate[dateKey] || [];
   };
 
-  // Get session details for a specific date and service
+  // Get session details for a specific date and service - fix timezone issue
   const getSessionsForDateAndService = (date: Date, service: PeriodicService) => {
-    const dateKey = date.toISOString().split('T')[0];
+    // Use local date components to avoid timezone issues
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const dateKey = `${year}-${month}-${day}`;
     return sessions.filter(session => 
       session.periodic_service_id === service.id && 
       session.scheduled_date === dateKey

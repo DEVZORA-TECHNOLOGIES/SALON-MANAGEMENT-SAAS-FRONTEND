@@ -6,6 +6,10 @@ export interface WorkerEarnings {
   commission_rate: number;
   commission_amount: number;
   service_date: string;
+  // New fields for salary + commission
+  monthly_salary?: number;
+  commission_earnings?: number;
+  current_month_commission?: number;
 }
 
 /**
@@ -22,15 +26,15 @@ export const updateWorkerEarnings = async (
     // Get worker details to check payment type and commission rate
     const { data: worker, error: workerError } = await supabase
       .from("workers")
-      .select("payment_type, commission_rate, total_earnings, current_month_earnings, services_performed")
+      .select("payment_type, commission_rate, total_earnings, current_month_earnings, services_performed, monthly_salary, commission_earnings, current_month_commission")
       .eq("id", workerId)
       .single();
 
     if (workerError) throw workerError;
 
-    // Only calculate earnings for commission-based workers
-    if (worker.payment_type !== 'commission') {
-      return { success: true, message: "Worker is on monthly salary - no commission calculated" };
+    // Only calculate earnings for commission-based or salary+commission workers
+    if (worker.payment_type === 'monthly') {
+      return { success: true, message: "Worker is on monthly salary only - no commission calculated" };
     }
 
     const finalCommissionRate = commissionRate || worker.commission_rate || 6;
@@ -47,30 +51,57 @@ export const updateWorkerEarnings = async (
                           serviceDateObj.getFullYear() === currentDate.getFullYear();
 
     let newCurrentMonthEarnings = worker.current_month_earnings || 0;
+    let newCommissionEarnings = worker.commission_earnings || 0;
+    let newCurrentMonthCommission = worker.current_month_commission || 0;
+
     if (isCurrentMonth) {
       newCurrentMonthEarnings += commissionAmount;
+      newCurrentMonthCommission += commissionAmount;
+    }
+    
+    // Always update commission earnings (separate from total earnings for salary+commission workers)
+    newCommissionEarnings += commissionAmount;
+
+    // Prepare update data based on payment type
+    let updateData: any = {
+      total_earnings: newTotalEarnings,
+      current_month_earnings: newCurrentMonthEarnings,
+      services_performed: newServicesPerformed,
+      commission_earnings: newCommissionEarnings,
+      current_month_commission: newCurrentMonthCommission
+    };
+
+    // For salary+commission workers, total_earnings includes both salary and commission
+    // For commission-only workers, total_earnings is just commission
+    if (worker.payment_type === 'salary_plus_commission') {
+      // For salary+commission workers, total_earnings should include the monthly salary
+      const monthlySalary = worker.monthly_salary || 0;
+      updateData.total_earnings = monthlySalary + newCommissionEarnings;
     }
 
     // Update worker with new earnings
     const { error: updateError } = await supabase
       .from("workers")
-      .update({
-        total_earnings: newTotalEarnings,
-        current_month_earnings: newCurrentMonthEarnings,
-        services_performed: newServicesPerformed
-      })
+      .update(updateData)
       .eq("id", workerId);
 
     if (updateError) throw updateError;
 
+    const paymentTypeMessage = worker.payment_type === 'salary_plus_commission' 
+      ? 'Salary + Commission' 
+      : 'Commission Only';
+
     return {
       success: true,
-      message: `Commission calculated: ${commissionAmount.toFixed(2)} (${finalCommissionRate}% of ${servicePrice})`,
+      message: `${paymentTypeMessage} - Commission calculated: ${commissionAmount.toFixed(2)} (${finalCommissionRate}% of ${servicePrice})`,
       data: {
         commissionAmount,
         newTotalEarnings,
         newCurrentMonthEarnings,
-        newServicesPerformed
+        newServicesPerformed,
+        newCommissionEarnings,
+        newCurrentMonthCommission,
+        paymentType: worker.payment_type
       }
     };
 
@@ -90,11 +121,11 @@ export const updateWorkerEarnings = async (
  */
 export const recalculateAllWorkerEarnings = async () => {
   try {
-    // Get all commission-based workers
+    // Get all commission-based and salary+commission workers
     const { data: workers, error: workersError } = await supabase
       .from("workers")
-      .select("id, payment_type, commission_rate")
-      .eq("payment_type", "commission");
+      .select("id, payment_type, commission_rate, monthly_salary")
+      .in("payment_type", ["commission", "salary_plus_commission"]);
 
     if (workersError) throw workersError;
 
@@ -113,15 +144,15 @@ export const recalculateAllWorkerEarnings = async () => {
       }
 
       if (services && services.length > 0) {
-        const totalEarnings = services.reduce((sum, service) => {
+        const commissionEarnings = services.reduce((sum, service) => {
           const commission = (service.service_price * (worker.commission_rate || 6)) / 100;
           return sum + commission;
         }, 0);
 
-        // Calculate current month earnings
+        // Calculate current month commission earnings
         const currentMonth = new Date().getMonth();
         const currentYear = new Date().getFullYear();
-        const currentMonthEarnings = services.reduce((sum, service) => {
+        const currentMonthCommission = services.reduce((sum, service) => {
           const serviceDate = new Date(service.created_at);
           if (serviceDate.getMonth() === currentMonth && serviceDate.getFullYear() === currentYear) {
             const commission = (service.service_price * (worker.commission_rate || 6)) / 100;
@@ -130,13 +161,25 @@ export const recalculateAllWorkerEarnings = async () => {
           return sum;
         }, 0);
 
+        // Calculate total earnings based on payment type
+        let totalEarnings = commissionEarnings;
+        let currentMonthEarnings = currentMonthCommission;
+        
+        if (worker.payment_type === 'salary_plus_commission') {
+          const monthlySalary = worker.monthly_salary || 0;
+          totalEarnings = monthlySalary + commissionEarnings;
+          currentMonthEarnings = currentMonthCommission; // Current month only shows commission
+        }
+
         // Update worker
         const { error: updateError } = await supabase
           .from("workers")
           .update({
             total_earnings: totalEarnings,
             current_month_earnings: currentMonthEarnings,
-            services_performed: services.length
+            services_performed: services.length,
+            commission_earnings: commissionEarnings,
+            current_month_commission: currentMonthCommission
           })
           .eq("id", worker.id);
 
@@ -148,7 +191,10 @@ export const recalculateAllWorkerEarnings = async () => {
             success: true,
             totalEarnings,
             currentMonthEarnings,
-            servicesPerformed: services.length
+            servicesPerformed: services.length,
+            commissionEarnings,
+            currentMonthCommission,
+            paymentType: worker.payment_type
           });
         }
       }

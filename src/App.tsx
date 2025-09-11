@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { AuthPage } from "@/components/auth/AuthPage";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { MobileLayout } from "@/components/layout/MobileLayout";
 import Dashboard from "./pages/Dashboard";
 import Services from "./pages/Services";
 import PeriodicServices from "./pages/PeriodicServices";
@@ -28,6 +29,7 @@ import Expenses from "./pages/Expenses";
 import ServiceTemplates from "./pages/ServiceTemplates";
 import DailyReports from "./pages/DailyReports";
 import MonthlyReports from "./pages/MonthlyReports";
+import { PWAInstallPrompt } from "./components/pwa/PWAInstallPrompt";
 
 const queryClient = new QueryClient();
 
@@ -77,7 +79,7 @@ function AppContent() {
   // User and profile exist, show main app with access control
   return (
     <AccessControl profile={profile}>
-      <AppLayout>
+      <MobileLayout>
         <Routes>
           {/* All routes with page-level access control */}
           <Route path="/" element={
@@ -90,7 +92,7 @@ function AppContent() {
               <Workers />
             </PageAccessControl>
           } />
-          <Route path="/admin" element={
+          <Route path="/admin-management" element={
             <PageAccessControl profile={profile} pageKey="admin-management">
               <AdminManagement />
             </PageAccessControl>
@@ -162,7 +164,8 @@ function AppContent() {
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </AppLayout>
+        <PWAInstallPrompt />
+      </MobileLayout>
     </AccessControl>
   );
 }
