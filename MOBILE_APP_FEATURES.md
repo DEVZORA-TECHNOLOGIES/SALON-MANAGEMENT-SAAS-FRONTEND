@@ -189,3 +189,4 @@ if (isMobile) {
 **Built with ❤️ by Devzora Technologies**
 
 *For technical support or feature requests, contact our development team.*
+

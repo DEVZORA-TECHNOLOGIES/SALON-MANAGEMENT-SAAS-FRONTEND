@@ -50,3 +50,4 @@ FROM public.user_page_permissions
 WHERE page_key = 'monthly-reports';
 
 
+

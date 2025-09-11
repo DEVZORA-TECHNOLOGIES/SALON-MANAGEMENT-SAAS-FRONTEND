@@ -24,6 +24,7 @@ import {
   X
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import { MobileServiceDialog } from './MobileServiceDialog';
 
 interface MobileServicesLayoutProps {
   // Services data
@@ -49,6 +50,26 @@ interface MobileServicesLayoutProps {
   completedServices: number;
   pendingServices: number;
   totalServices: number;
+  
+  // Dialog state
+  isDialogOpen: boolean;
+  setIsDialogOpen: (open: boolean) => void;
+  editingService: any;
+  setEditingService: (service: any) => void;
+  formData: any;
+  setFormData: (data: any) => void;
+  serviceProducts: any[];
+  setServiceProducts: (products: any[]) => void;
+  serviceExpenses: any[];
+  setServiceExpenses: (expenses: any[]) => void;
+  resetForm: () => void;
+  handleSubmit: (data: any, products: any[], expenses: any[]) => Promise<void>;
+  
+  // Data for dialog
+  customers: any[];
+  workers: any[];
+  inventoryItems: any[];
+  serviceTemplates: any[];
 }
 
 export function MobileServicesLayout({
@@ -67,7 +88,23 @@ export function MobileServicesLayout({
   totalRevenue,
   completedServices,
   pendingServices,
-  totalServices
+  totalServices,
+  isDialogOpen,
+  setIsDialogOpen,
+  editingService,
+  setEditingService,
+  formData,
+  setFormData,
+  serviceProducts,
+  setServiceProducts,
+  serviceExpenses,
+  setServiceExpenses,
+  resetForm,
+  handleSubmit,
+  customers,
+  workers,
+  inventoryItems,
+  serviceTemplates
 }: MobileServicesLayoutProps) {
   const isMobile = useIsMobile();
 
@@ -255,6 +292,30 @@ export function MobileServicesLayout({
           </Button>
         </div>
       )}
+
+      {/* Mobile Service Dialog */}
+      <MobileServiceDialog
+        isOpen={isDialogOpen}
+        onClose={() => {
+          setIsDialogOpen(false);
+          setEditingService(null);
+          resetForm();
+        }}
+        onSubmit={handleSubmit}
+        editingService={editingService}
+        customers={customers}
+        workers={workers}
+        inventoryItems={inventoryItems}
+        serviceTemplates={serviceTemplates}
+        formData={formData}
+        setFormData={setFormData}
+        serviceProducts={serviceProducts}
+        setServiceProducts={setServiceProducts}
+        serviceExpenses={serviceExpenses}
+        setServiceExpenses={setServiceExpenses}
+        resetForm={resetForm}
+      />
     </div>
   );
 }
+

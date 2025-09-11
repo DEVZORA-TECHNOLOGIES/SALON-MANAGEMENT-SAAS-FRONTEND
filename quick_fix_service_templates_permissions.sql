@@ -34,3 +34,4 @@ WHERE page_key = 'service-templates';
 SELECT 'Service templates permissions fixed! All users now have access.' as status;
 
 
+

@@ -289,8 +289,7 @@ export default function Services() {
 
 
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitInternal = async (formData: ExtendedServiceFormData, serviceProducts: ServiceProduct[], serviceExpenses: ServiceExpenseFormData[]) => {
     if (!user) return;
 
     console.log('Form submission - Service products:', serviceProducts);
@@ -554,6 +553,12 @@ export default function Services() {
     }
   };
 
+  // Wrapper function for form submission
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSubmitInternal(formData, serviceProducts, serviceExpenses);
+  };
+
   const handleEdit = (service: Service) => {
     setSelectedService(service);
     setFormData({
@@ -780,7 +785,11 @@ export default function Services() {
         service_price: service.service_price,
         staff_member_id: service.staff_member_id || "",
         status: service.status as "pending" | "completed" | "cancelled",
-        date_time: new Date(service.date_time).toISOString().slice(0, 16),
+        date_time: (() => {
+          if (!service.date_time) return new Date().toISOString().slice(0, 16);
+          const date = new Date(service.date_time);
+          return isNaN(date.getTime()) ? new Date().toISOString().slice(0, 16) : date.toISOString().slice(0, 16);
+        })(),
         notes: service.notes || "",
         commission_rate: service.commission_rate || 0,
         payment_type: service.payment_type || "cash",
@@ -791,22 +800,23 @@ export default function Services() {
         external_worker_phone: service.external_worker_phone || "",
       });
       
-      // Fetch existing service products and expenses
-      try {
-        const [productsResponse, expensesResponse] = await Promise.all([
-          supabase
-            .from("service_products")
-            .select(`
-              *,
-              inventory_items (name, unit_price)
-            `)
-            .eq("service_id", service.id),
-          (supabase as any)
-            .from("service_expenses")
-            .select("*")
-            .eq("service_id", service.id)
-            .order("expense_date", { ascending: false })
-        ]);
+      // Fetch existing service products and expenses only if service has a valid ID
+      if (service.id) {
+        try {
+          const [productsResponse, expensesResponse] = await Promise.all([
+            supabase
+              .from("service_products")
+              .select(`
+                *,
+                inventory_items (name, unit_price)
+              `)
+              .eq("service_id", service.id),
+            supabase
+              .from("service_expenses")
+              .select("*")
+              .eq("service_id", service.id)
+              .order("expense_date", { ascending: false })
+          ]);
 
         if (productsResponse.error) {
           console.error("Error fetching service products:", productsResponse.error);
@@ -830,18 +840,23 @@ export default function Services() {
             description: "Could not load expenses for this service",
             variant: "destructive",
           });
-        } else {
-          setServiceExpenses((expensesResponse.data as ServiceExpense[]) || []);
+          } else {
+            setServiceExpenses((expensesResponse.data as ServiceExpense[]) || []);
+          }
+        } catch (error) {
+          console.error("Error fetching service data:", error);
+          // Only clear products on error, keep expenses
+          setServiceProducts([]);
+          toast({
+            title: "Error",
+            description: "Could not load service data",
+            variant: "destructive",
+          });
         }
-      } catch (error) {
-        console.error("Error fetching service data:", error);
-        // Only clear products on error, keep expenses
+      } else {
+        // If service doesn't have an ID, clear products and expenses
         setServiceProducts([]);
-        toast({
-          title: "Error",
-          description: "Could not load service data",
-          variant: "destructive",
-        });
+        setServiceExpenses([]);
       }
     } else {
       setEditingService(null);
@@ -866,6 +881,7 @@ export default function Services() {
         external_worker_phone: "",
       });
       setServiceProducts([]);
+      setServiceExpenses([]);
     }
     
     // Set template selection if editing and service matches a template
@@ -1331,6 +1347,22 @@ export default function Services() {
         completedServices={completedServices}
         pendingServices={pendingServices}
         totalServices={totalServices}
+        isDialogOpen={isDialogOpen}
+        setIsDialogOpen={setIsDialogOpen}
+        editingService={editingService}
+        setEditingService={setEditingService}
+        formData={formData}
+        setFormData={setFormData}
+        serviceProducts={serviceProducts}
+        setServiceProducts={setServiceProducts}
+        serviceExpenses={serviceExpenses}
+        setServiceExpenses={setServiceExpenses}
+        resetForm={resetForm}
+        handleSubmit={handleSubmitInternal}
+        customers={customers}
+        workers={workers}
+        inventoryItems={inventoryItems}
+        serviceTemplates={serviceTemplates}
       />
     );
   }

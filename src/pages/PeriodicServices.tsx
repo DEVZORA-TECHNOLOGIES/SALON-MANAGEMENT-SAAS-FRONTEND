@@ -17,6 +17,7 @@ import { TimeSlotSelector } from "@/components/calendar/TimeSlotSelector";
 import { StaffSelector } from "@/components/calendar/StaffSelector";
 import { detectConflicts, formatConflictMessage } from "@/utils/conflictDetection";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { MobilePeriodicServicesLayout } from "@/components/mobile/MobilePeriodicServicesLayout";
 
 interface ServiceSession {
   id: string;
@@ -89,6 +90,9 @@ interface PeriodicService {
 
 interface PeriodicServiceFormData {
   customer_id: string;
+  customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
   service_name: string;
   service_category: string;
   service_price: number;
@@ -155,6 +159,9 @@ export default function PeriodicServices() {
   const [conflictInfo, setConflictInfo] = useState<any>(null);
   const [formData, setFormData] = useState<PeriodicServiceFormData>({
     customer_id: "",
+    customer_name: "",
+    customer_email: "",
+    customer_phone: "",
     service_name: "",
     service_category: "",
     service_price: 0,
@@ -660,9 +667,8 @@ export default function PeriodicServices() {
     return detectConflicts(newAppointment, existingAppointments);
   };
 
-  // Handle form submission
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Handle form submission (internal version for mobile)
+  const handleSubmitInternal = async (formData: PeriodicServiceFormData) => {
     if (!user || isSubmitting) return;
 
     setIsSubmitting(true);
@@ -730,7 +736,12 @@ export default function PeriodicServices() {
       let customerId = formData.customer_id;
       
       if (isNewCustomer) {
-        if (!newCustomerData.name) {
+        // Use formData for mobile, newCustomerData for web
+        const customerName = formData.customer_name || newCustomerData.name;
+        const customerEmail = formData.customer_email || newCustomerData.email;
+        const customerPhone = formData.customer_phone || newCustomerData.phone;
+        
+        if (!customerName) {
           toast({
             title: "Validation Error",
             description: "Please enter customer name",
@@ -744,9 +755,9 @@ export default function PeriodicServices() {
         const { data: newCustomer, error: customerError } = await supabase
           .from('customers')
           .insert([{
-            name: newCustomerData.name,
-            email: newCustomerData.email || null,
-            phone: newCustomerData.phone || null,
+            name: customerName,
+            email: customerEmail || null,
+            phone: customerPhone || null,
             created_by: user.id,
           }])
           .select()
@@ -827,9 +838,9 @@ export default function PeriodicServices() {
         start_date: formData.first_appointment_date,
         end_date: lastAppointment,
         next_appointment: nextAppointment,
-        completed_sessions: editingService ? editingService.completed_sessions : 0,
-        status: editingService ? editingService.status : 'active',
-        created_by: user.id,
+        completed_sessions: editingService?.completed_sessions ?? 0,
+        status: editingService?.status ?? 'active',
+        created_by: user?.id ?? '',
         is_conflict: false,
         conflict_reason: null,
         // Session dates for tracking
@@ -839,10 +850,15 @@ export default function PeriodicServices() {
       // Debug logging
       console.log('Form data before save:', formData);
       console.log('Service data being saved:', serviceData);
+      console.log('Service status:', serviceData.status);
       console.log('Assigned staff ID:', formData.assigned_staff_id);
       console.log('Final assigned_staff_id:', serviceData.assigned_staff_id);
+      console.log('editingService state:', editingService);
+      console.log('editingService is truthy:', !!editingService);
+      console.log('editingService.id:', editingService?.id);
+      console.log('editingService keys:', editingService ? Object.keys(editingService) : 'null');
 
-      if (editingService) {
+      if (editingService && editingService.id) {
         console.log('Updating service with ID:', editingService.id);
         console.log('Update data:', serviceData);
         
@@ -865,6 +881,7 @@ export default function PeriodicServices() {
           description: "Periodic service updated successfully",
         });
       } else {
+        console.log('Creating NEW service - editingService is null or has no ID');
         const { data: insertedData, error } = await supabase
           .from('periodic_services' as any)
           .insert([serviceData])
@@ -898,10 +915,19 @@ export default function PeriodicServices() {
     }
   };
 
+  // Handle form submission (web version with event)
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSubmitInternal(formData);
+  };
+
   // Reset form
   const resetForm = () => {
     setFormData({
       customer_id: "",
+      customer_name: "",
+      customer_email: "",
+      customer_phone: "",
       service_name: "",
       service_category: "",
       service_price: 0,
@@ -931,8 +957,12 @@ export default function PeriodicServices() {
 
   // Open dialog for editing
   const openDialog = (service?: PeriodicService) => {
+    console.log('openDialog called with service:', service);
+    console.log('Current editingService state:', editingService);
+    
     if (service) {
       console.log('Opening dialog for service:', service);
+      console.log('Service ID:', service.id);
       console.log('Service appointment_time:', service.appointment_time);
       console.log('Service service_duration_minutes:', service.service_duration_minutes);
       console.log('Service assigned_staff_id:', service.assigned_staff_id);
@@ -960,6 +990,7 @@ export default function PeriodicServices() {
       });
       setCustomerSearchQuery(service.customer?.name || "");
     } else {
+      console.log('Opening dialog for NEW service - setting editingService to null');
       setEditingService(null);
       resetForm();
     }
@@ -994,6 +1025,92 @@ export default function PeriodicServices() {
       toast({
         title: "Error",
         description: "Failed to delete periodic service",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Pause/Resume periodic service
+  const pauseResumeService = async (service: PeriodicService) => {
+    if (!user) return;
+    
+    try {
+      const newStatus = service.status === 'active' ? 'paused' : 'active';
+      
+      const { error } = await supabase
+        .from('periodic_services' as any)
+        .update({ status: newStatus })
+        .eq('id', service.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Success",
+        description: `Service ${newStatus === 'active' ? 'resumed' : 'paused'} successfully`,
+      });
+
+      fetchData();
+    } catch (error) {
+      console.error('Error updating service status:', error);
+      toast({
+        title: "Error",
+        description: "Failed to update service status",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Complete periodic service
+  const completeService = async (service: PeriodicService) => {
+    if (!user) return;
+    
+    try {
+      const { error } = await supabase
+        .from('periodic_services' as any)
+        .update({ status: 'completed' })
+        .eq('id', service.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Success",
+        description: "Service marked as completed",
+      });
+
+      fetchData();
+    } catch (error) {
+      console.error('Error completing service:', error);
+      toast({
+        title: "Error",
+        description: "Failed to complete service",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Cancel periodic service
+  const cancelService = async (service: PeriodicService) => {
+    if (!user) return;
+    
+    try {
+      const { error } = await supabase
+        .from('periodic_services' as any)
+        .update({ status: 'cancelled' })
+        .eq('id', service.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Success",
+        description: "Service cancelled successfully",
+      });
+
+      fetchData();
+    } catch (error) {
+      console.error('Error cancelling service:', error);
+      toast({
+        title: "Error",
+        description: "Failed to cancel service",
         variant: "destructive",
       });
     }
@@ -1977,134 +2094,48 @@ export default function PeriodicServices() {
   // Mobile layout
   if (isMobile) {
     return (
-      <div className="space-y-4 p-4">
-        {/* Mobile Header */}
-        <div className="flex flex-col gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-primary">Periodic Services</h1>
-            <p className="text-sm text-dark-gray">Manage recurring services and scheduling</p>
-          </div>
-          <div className="flex gap-2">
-            <Button onClick={() => setIsDialogOpen(true)} className="bg-primary hover:bg-primary/90 flex-1">
-              <Plus className="h-4 w-4 mr-2" />
-              New Service
-            </Button>
-            <Button onClick={checkForDueSessions} variant="outline" className="gap-2">
-              <Bell className="h-4 w-4" />
-              Check Due
-            </Button>
-          </div>
-        </div>
-
-        {/* Mobile Stats */}
-        <div className="grid grid-cols-2 gap-3">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2">
-                <Repeat className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium text-primary">Total Services</span>
-              </div>
-              <p className="text-2xl font-bold text-primary">{periodicServices.length}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-accent" />
-                <span className="text-sm font-medium text-accent">Sessions</span>
-              </div>
-              <p className="text-2xl font-bold text-accent">{sessions.length}</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Mobile Service List */}
-        <div className="space-y-3">
-          {periodicServices.map((service) => (
-            <Card key={service.id}>
-              <CardContent className="p-4">
-                <div className="space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-semibold text-lg">{service.service_name}</h3>
-                      <p className="text-sm text-gray-600">{service.customer?.name}</p>
-                    </div>
-                    <Badge variant="default">
-                      Active
-                    </Badge>
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <span className="text-gray-500">Price:</span>
-                      <p className="font-medium">{formatCurrency(service.service_price)}</p>
-                    </div>
-                    <div>
-                      <span className="text-gray-500">Category:</span>
-                      <p className="font-medium">{service.service_category}</p>
-                    </div>
-                    <div>
-                      <span className="text-gray-500">Sessions:</span>
-                      <p className="font-medium">{service.total_sessions}</p>
-                    </div>
-                    <div>
-                      <span className="text-gray-500">Next:</span>
-                      <p className="font-medium">{new Date(service.next_appointment).toLocaleDateString()}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => editService(service)}
-                      className="flex-1"
-                    >
-                      <Edit className="h-4 w-4 mr-1" />
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => deleteService(service.id)}
-                      className="flex-1 text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4 mr-1" />
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* Mobile Sessions */}
-        {sessions.length > 0 && (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Recent Sessions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {sessions.slice(0, 5).map((session) => (
-                <div key={session.id} className="border rounded-lg p-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h4 className="font-medium text-sm">Session {session.session_number}</h4>
-                      <p className="text-xs text-gray-500">
-                        {new Date(session.scheduled_date).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="text-xs">
-                      {session.status}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+      <MobilePeriodicServicesLayout
+        periodicServices={periodicServices}
+        filteredServices={periodicServices.filter(service => 
+          service.service_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          service.customer?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          service.service_category.toLowerCase().includes(searchQuery.toLowerCase())
         )}
-      </div>
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        openDialog={openDialog}
+        handleEdit={editService}
+        handleDelete={(service) => deleteService(service.id)}
+        handlePauseResume={pauseResumeService}
+        handleComplete={completeService}
+        handleCancel={cancelService}
+        fetchData={fetchData}
+        getStatusBadge={(service) => (
+          <Badge variant={service.status === 'active' ? 'default' : 'secondary'}>
+            {service.status}
+          </Badge>
+        )}
+        getFrequencyBadge={(frequency) => (
+          <Badge variant="outline" className="text-xs">
+            {frequency}
+          </Badge>
+        )}
+        totalRevenue={periodicServices.reduce((total, service) => total + service.service_price, 0)}
+        activeServices={periodicServices.filter(s => s.status === 'active').length}
+        completedServices={periodicServices.filter(s => s.status === 'completed').length}
+        totalServices={periodicServices.length}
+        isDialogOpen={isDialogOpen}
+        setIsDialogOpen={setIsDialogOpen}
+        editingService={editingService}
+        setEditingService={setEditingService}
+        formData={formData}
+        setFormData={setFormData}
+        resetForm={resetForm}
+        handleSubmit={handleSubmitInternal}
+        customers={customers}
+        serviceTemplates={serviceTemplates}
+        workers={workers}
+      />
     );
   }
 

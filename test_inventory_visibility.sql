@@ -54,3 +54,4 @@ FROM public.inventory_transactions;
 
 
 
+
