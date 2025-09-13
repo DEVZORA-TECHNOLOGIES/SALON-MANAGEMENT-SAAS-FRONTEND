@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Icon Generator</title>
+</head>
+<body>
+    <h1>Icon Generator for PWA Manifest</h1>
+    <p>Use this page to generate PNG icons from the SVG:</p>
+    
+    <div style="margin: 20px;">
+        <h2>192x192 Icon</h2>
+        <canvas id="canvas192" width="192" height="192" style="border: 1px solid #ccc;"></canvas>
+        <br>
+        <button onclick="downloadIcon('canvas192', 'icon-192.png')">Download 192x192 PNG</button>
+    </div>
+    
+    <div style="margin: 20px;">
+        <h2>512x512 Icon</h2>
+        <canvas id="canvas512" width="512" height="512" style="border: 1px solid #ccc;"></canvas>
+        <br>
+        <button onclick="downloadIcon('canvas512', 'icon-512.png')">Download 512x512 PNG</button>
+    </div>
+
+    <script>
+        function drawIcon(canvas, size) {
+            const ctx = canvas.getContext('2d');
+            const centerX = size / 2;
+            const centerY = size / 2;
+            const radius = size * 0.4;
+            
+            // Background circle
+            ctx.fillStyle = '#854A1E';
+            ctx.strokeStyle = '#6B3A16';
+            ctx.lineWidth = size * 0.02;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Scissors
+            const scale = size / 512;
+            const scissorsSize = 120 * scale;
+            
+            // Left blade
+            ctx.fillStyle = '#F4E4BC';
+            ctx.strokeStyle = '#D4C4A4';
+            ctx.lineWidth = 2 * scale;
+            ctx.beginPath();
+            ctx.moveTo(centerX - scissorsSize/2, centerY - scissorsSize/4);
+            ctx.lineTo(centerX - scissorsSize/6, centerY - scissorsSize/6);
+            ctx.lineTo(centerX - scissorsSize/3, centerY);
+            ctx.lineTo(centerX - scissorsSize/2, centerY - scissorsSize/4);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Right blade
+            ctx.beginPath();
+            ctx.moveTo(centerX + scissorsSize/2, centerY - scissorsSize/4);
+            ctx.lineTo(centerX + scissorsSize/6, centerY - scissorsSize/6);
+            ctx.lineTo(centerX + scissorsSize/3, centerY);
+            ctx.lineTo(centerX + scissorsSize/2, centerY - scissorsSize/4);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Center pivot
+            ctx.fillStyle = '#D4C4A4';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY - scissorsSize/6, 8 * scale, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Handles
+            ctx.beginPath();
+            ctx.moveTo(centerX - scissorsSize/2, centerY - scissorsSize/4);
+            ctx.lineTo(centerX - scissorsSize/2, centerY - scissorsSize/2);
+            ctx.lineTo(centerX - scissorsSize/3, centerY - scissorsSize/2);
+            ctx.lineTo(centerX - scissorsSize/6, centerY - scissorsSize/4);
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(centerX + scissorsSize/2, centerY - scissorsSize/4);
+            ctx.lineTo(centerX + scissorsSize/2, centerY - scissorsSize/2);
+            ctx.lineTo(centerX + scissorsSize/3, centerY - scissorsSize/2);
+            ctx.lineTo(centerX + scissorsSize/6, centerY - scissorsSize/4);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Hair styling lines
+            ctx.strokeStyle = '#F4E4BC';
+            ctx.lineWidth = 3 * scale;
+            ctx.globalAlpha = 0.8;
+            
+            // Top left
+            ctx.beginPath();
+            ctx.moveTo(centerX - scissorsSize, centerY - scissorsSize/2);
+            ctx.quadraticCurveTo(centerX - scissorsSize/2, centerY - scissorsSize, centerX - scissorsSize/3, centerY - scissorsSize/2);
+            ctx.stroke();
+            
+            // Top right
+            ctx.beginPath();
+            ctx.moveTo(centerX + scissorsSize/3, centerY - scissorsSize/2);
+            ctx.quadraticCurveTo(centerX + scissorsSize/2, centerY - scissorsSize, centerX + scissorsSize, centerY - scissorsSize/2);
+            ctx.stroke();
+            
+            // Bottom left
+            ctx.beginPath();
+            ctx.moveTo(centerX - scissorsSize/2, centerY + scissorsSize/6);
+            ctx.quadraticCurveTo(centerX - scissorsSize/3, centerY + scissorsSize/3, centerX - scissorsSize/6, centerY + scissorsSize/6);
+            ctx.stroke();
+            
+            // Bottom right
+            ctx.beginPath();
+            ctx.moveTo(centerX + scissorsSize/6, centerY + scissorsSize/6);
+            ctx.quadraticCurveTo(centerX + scissorsSize/3, centerY + scissorsSize/3, centerX + scissorsSize/2, centerY + scissorsSize/6);
+            ctx.stroke();
+            
+            ctx.globalAlpha = 1;
+            
+            // Salon text
+            ctx.fillStyle = '#F4E4BC';
+            ctx.font = `${24 * scale}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.fillText('SALON', centerX, centerY + scissorsSize/2);
+        }
+        
+        function downloadIcon(canvasId, filename) {
+            const canvas = document.getElementById(canvasId);
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+        
+        // Draw icons when page loads
+        window.onload = function() {
+            drawIcon(document.getElementById('canvas192'), 192);
+            drawIcon(document.getElementById('canvas512'), 512);
+        };
+    </script>
+</body>
+</html>

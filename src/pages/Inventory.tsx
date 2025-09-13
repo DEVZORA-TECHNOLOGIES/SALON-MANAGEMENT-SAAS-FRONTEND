@@ -470,11 +470,19 @@ export default function Inventory() {
     try {
       const quantity = parseInt(transactionData.quantity);
       const isStockIn = transactionData.transaction_type === 'stock_in';
-      const newStock = isStockIn 
-        ? itemToUpdate.current_stock + quantity 
-        : itemToUpdate.current_stock - quantity;
+      const isStockOut = transactionData.transaction_type === 'stock_out';
+      const isAdjustment = transactionData.transaction_type === 'adjustment';
+      
+      let newStock = itemToUpdate.current_stock;
+      if (isStockIn) {
+        newStock += quantity;
+      } else if (isStockOut) {
+        newStock -= quantity;
+      } else if (isAdjustment) {
+        newStock += quantity; // Adjustments can be positive or negative
+      }
 
-      if (!isStockIn && newStock < 0) {
+      if (isStockOut && newStock < 0) {
         toast({
           title: "Error",
           description: "Cannot remove more stock than available",
@@ -507,13 +515,18 @@ export default function Inventory() {
 
       if (updateError) throw updateError;
 
-      // Stock addition completed successfully - no receipt needed
+      // Transaction completed successfully - no receipt needed
+      const successMessage = transactionData.transaction_type === 'stock_in' 
+        ? `Successfully added ${quantity} units of stock to ${itemToUpdate.name}`
+        : transactionData.transaction_type === 'stock_out'
+        ? `Successfully removed ${quantity} units of stock from ${itemToUpdate.name}`
+        : `Successfully adjusted stock for ${itemToUpdate.name} by ${quantity} units`;
 
-      toast({ title: "Success", description: `Successfully added ${quantity} units of stock to ${itemToUpdate.name}` });
+      toast({ title: "Success", description: successMessage });
       setIsTransactionDialogOpen(false);
       setSelectedItem(null);
       setTransactionData({
-        transaction_type: "",
+        transaction_type: "stock_in",
         quantity: "",
         unit_price: "",
         reason: "",

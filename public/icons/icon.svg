@@ -1,0 +1,28 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background circle -->
+  <circle cx="256" cy="256" r="240" fill="#854A1E" stroke="#6B3A16" stroke-width="8"/>
+  
+  <!-- Scissors icon -->
+  <g transform="translate(256, 256)">
+    <!-- Left blade -->
+    <path d="M-60,-40 L-20,-20 L-40,0 L-80,-20 Z" fill="#F4E4BC" stroke="#D4C4A4" stroke-width="2"/>
+    <!-- Right blade -->
+    <path d="M60,-40 L20,-20 L40,0 L80,-20 Z" fill="#F4E4BC" stroke="#D4C4A4" stroke-width="2"/>
+    <!-- Center pivot -->
+    <circle cx="0" cy="-20" r="8" fill="#D4C4A4"/>
+    <!-- Handles -->
+    <path d="M-60,-40 L-80,-60 L-100,-40 L-80,-20 Z" fill="#F4E4BC" stroke="#D4C4A4" stroke-width="2"/>
+    <path d="M60,-40 L80,-60 L100,-40 L80,-20 Z" fill="#F4E4BC" stroke="#D4C4A4" stroke-width="2"/>
+  </g>
+  
+  <!-- Hair styling lines -->
+  <g stroke="#F4E4BC" stroke-width="3" fill="none" opacity="0.8">
+    <path d="M120,120 Q140,100 160,120 Q180,140 200,120"/>
+    <path d="M312,120 Q332,100 352,120 Q372,140 392,120"/>
+    <path d="M180,200 Q200,180 220,200 Q240,220 260,200"/>
+    <path d="M252,200 Q272,180 292,200 Q312,220 332,200"/>
+  </g>
+  
+  <!-- Salon text -->
+  <text x="256" y="380" text-anchor="middle" fill="#F4E4BC" font-family="Arial, sans-serif" font-size="24" font-weight="bold">SALON</text>
+</svg>
