@@ -114,11 +114,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         console.log(`Fetching profile for user ${userId} (attempt ${attempt}/${maxRetries})`);
         
-        const { data, error } = await supabase
+        // Try with a shorter timeout first
+        const fetchPromise = supabase
           .from('profiles')
           .select('*')
           .eq('user_id', userId)
           .single();
+
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Profile fetch timeout')), 5000)
+        );
+
+        const { data, error } = await Promise.race([fetchPromise, timeoutPromise]) as any;
 
         if (!error && data) {
           console.log('Profile fetched successfully:', data);
@@ -128,6 +135,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error?.code === 'PGRST116') {
           console.log('Profile not found (PGRST116)');
           return null;
+        }
+
+        // Handle timeout specifically
+        if (error?.message?.includes('timeout')) {
+          console.error(`Profile fetch timeout on attempt ${attempt}`);
+          if (attempt < maxRetries) {
+            const waitTime = Math.min(2000 * attempt, 8000);
+            console.log(`Waiting ${waitTime}ms before retry...`);
+            await wait(waitTime);
+            continue;
+          }
         }
 
         // Handle other errors
@@ -161,28 +179,69 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       console.log('Ensuring profile exists for user:', user.email);
       
-      // First try to fetch existing profile
-      let profile = await fetchProfile(user.id);
+      // Add timeout for profile operations
+      const profileTimeout = new Promise<Profile | null>((_, reject) => 
+        setTimeout(() => reject(new Error('Profile operation timeout')), 10000)
+      );
       
-      if (profile) {
-        console.log('Existing profile found:', profile);
-        return profile;
-      }
+      const profilePromise = (async () => {
+        // First try to fetch existing profile
+        console.log('Step 1: Fetching existing profile...');
+        let profile = await fetchProfile(user.id);
+        
+        if (profile) {
+          console.log('Existing profile found:', profile);
+          return profile;
+        }
 
-      // Profile doesn't exist, create it
-      console.log('No existing profile, creating new one...');
-      profile = await createProfile(user.id, user.email, (user.user_metadata as UserMetadata)?.full_name);
+        // Profile doesn't exist, create it
+        console.log('Step 2: No existing profile, creating new one...');
+        profile = await createProfile(user.id, user.email, (user.user_metadata as UserMetadata)?.full_name);
+        
+        if (profile) {
+          console.log('Profile ensured successfully:', profile);
+        } else {
+          console.error('Failed to ensure profile for user:', user.email);
+        }
+        
+        return profile;
+      })();
       
-      if (profile) {
-        console.log('Profile ensured successfully:', profile);
-      } else {
-        console.error('Failed to ensure profile for user:', user.email);
+      try {
+        return await Promise.race([profilePromise, profileTimeout]);
+      } catch (timeoutError) {
+        console.error('Profile operation timed out, creating fallback profile...');
+        
+        // Create a fallback profile without database interaction
+        const fallbackProfile: Profile = {
+          id: user.id, // Use user ID as profile ID for fallback
+          user_id: user.id,
+          email: user.email,
+          full_name: (user.user_metadata as UserMetadata)?.full_name || 'User',
+          role: user.email.toLowerCase() === 'devzoratech@gmail.com' ? 'admin' : 'user',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        
+        console.log('Created fallback profile:', fallbackProfile);
+        return fallbackProfile;
       }
-      
-      return profile;
     } catch (error) {
       console.error('Error in ensureProfile:', error);
-      return null;
+      
+      // Last resort fallback
+      console.log('Creating emergency fallback profile...');
+      const emergencyProfile: Profile = {
+        id: user.id,
+        user_id: user.id,
+        email: user.email,
+        full_name: (user.user_metadata as UserMetadata)?.full_name || 'User',
+        role: user.email.toLowerCase() === 'devzoratech@gmail.com' ? 'admin' : 'user',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      
+      return emergencyProfile;
     }
   }, [fetchProfile, createProfile]);
 
@@ -197,6 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoading(true);
         setRetryCount(0);
         
+        console.log('Starting profile ensure process...');
         const userProfile = await ensureProfile(session.user);
         
         if (userProfile) {
@@ -205,6 +265,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           console.error('Failed to ensure profile, setting profile to null');
           setProfile(null);
+          // Add retry mechanism
+          if (retryCount < 3) {
+            console.log(`Retrying profile creation (attempt ${retryCount + 1}/3)...`);
+            setRetryCount(prev => prev + 1);
+            setTimeout(() => {
+              handleAuthStateChange(event, session);
+            }, 2000);
+            return;
+          }
         }
         
         setIsLoading(false);
@@ -218,13 +287,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
       setProfile(null);
     }
-  }, [ensureProfile]);
+  }, [ensureProfile, retryCount]);
 
   const initializeAuth = useCallback(async () => {
     try {
       console.log('Initializing auth state...');
       
-      const { data: { session }, error } = await supabase.auth.getSession();
+      // Test database connectivity first
+      console.log('Testing database connectivity...');
+      try {
+        const { data: testData, error: testError } = await supabase
+          .from('profiles')
+          .select('count')
+          .limit(1);
+        
+        if (testError) {
+          console.error('Database connectivity test failed:', testError);
+          console.log('This might indicate RLS policy issues or database problems');
+        } else {
+          console.log('Database connectivity test passed');
+        }
+      } catch (dbError) {
+        console.error('Database connectivity error:', dbError);
+      }
+      
+      // Add timeout to prevent infinite loading
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Auth initialization timeout')), 10000)
+      );
+      
+      const authPromise = supabase.auth.getSession();
+      
+      const { data: { session }, error } = await Promise.race([authPromise, timeoutPromise]) as any;
       
       if (error) {
         console.error('Error getting initial session:', error);
@@ -235,8 +329,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.log('Initial session retrieved:', session?.user?.email || 'No session');
       
       if (session) {
+        console.log('Processing session for user:', session.user.email);
         await handleAuthStateChange('INITIAL_SESSION', session);
       } else {
+        console.log('No session found, user not authenticated');
         setIsLoading(false);
       }
     } catch (error) {
