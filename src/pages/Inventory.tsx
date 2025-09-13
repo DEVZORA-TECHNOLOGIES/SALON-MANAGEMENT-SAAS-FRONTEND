@@ -225,7 +225,7 @@ export default function Inventory() {
     category_id: "",
   });
   const [transactionData, setTransactionData] = useState<TransactionFormData>({
-    transaction_type: "",
+    transaction_type: "stock_in",
     quantity: "",
     unit_price: "",
     reason: "",
@@ -2435,17 +2435,57 @@ export default function Inventory() {
                     </div>
                   )}
 
+                  {/* Transaction Type Selection */}
+                  <div className="space-y-3">
+                    <Label htmlFor="transaction_type" className="text-base font-semibold text-dark-gray">
+                      Transaction Type *
+                    </Label>
+                    <Select
+                      value={transactionData.transaction_type}
+                      onValueChange={(value) => setTransactionData({ ...transactionData, transaction_type: value })}
+                    >
+                      <SelectTrigger className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base">
+                        <SelectValue placeholder="Select transaction type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="stock_in">
+                          <div className="flex items-center gap-2">
+                            <TrendingUp className="h-4 w-4 text-green-600" />
+                            <span>Stock In (Add Stock)</span>
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="stock_out">
+                          <div className="flex items-center gap-2">
+                            <TrendingDown className="h-4 w-4 text-red-600" />
+                            <span>Stock Out (Remove Stock)</span>
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="adjustment">
+                          <div className="flex items-center gap-2">
+                            <Edit className="h-4 w-4 text-blue-600" />
+                            <span>Adjustment (Correct Stock)</span>
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-sm text-medium-gray">Choose the type of inventory transaction</p>
+                  </div>
+
                   {/* Stock Addition Form */}
                   <div className="space-y-6">
                     <h3 className="text-lg font-semibold text-dark-gray flex items-center gap-2">
                       <TrendingUp className="h-5 w-5 text-accent" />
-                      Stock Addition Details
+                      {transactionData.transaction_type === 'stock_in' ? 'Stock Addition Details' : 
+                       transactionData.transaction_type === 'stock_out' ? 'Stock Removal Details' : 
+                       'Stock Adjustment Details'}
                     </h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-3">
                         <Label htmlFor="quantity" className="text-base font-semibold text-dark-gray">
-                          Quantity to Add *
+                          {transactionData.transaction_type === 'stock_in' ? 'Quantity to Add' : 
+                           transactionData.transaction_type === 'stock_out' ? 'Quantity to Remove' : 
+                           'Quantity to Adjust'} *
                         </Label>
                 <Input
                   id="quantity"
@@ -2453,11 +2493,17 @@ export default function Inventory() {
                   value={transactionData.quantity}
                   onChange={(e) => setTransactionData({ ...transactionData, quantity: e.target.value })}
                           className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
-                          placeholder="Enter quantity"
+                          placeholder={transactionData.transaction_type === 'stock_in' ? 'Enter quantity to add' : 
+                                     transactionData.transaction_type === 'stock_out' ? 'Enter quantity to remove' : 
+                                     'Enter quantity to adjust'}
                           min="1"
                   required
                 />
-                        <p className="text-sm text-medium-gray">Enter the amount of stock to add</p>
+                        <p className="text-sm text-medium-gray">
+                          {transactionData.transaction_type === 'stock_in' ? 'Enter the amount of stock to add' : 
+                           transactionData.transaction_type === 'stock_out' ? 'Enter the amount of stock to remove' : 
+                           'Enter the amount to adjust the stock by (positive or negative)'}
+                        </p>
               </div>
 
                       <div className="space-y-3">
@@ -2480,14 +2526,18 @@ export default function Inventory() {
 
                     <div className="space-y-3">
                       <Label htmlFor="reason" className="text-base font-semibold text-dark-gray">
-                        Reason for Adding Stock *
+                        {transactionData.transaction_type === 'stock_in' ? 'Reason for Adding Stock' : 
+                         transactionData.transaction_type === 'stock_out' ? 'Reason for Removing Stock' : 
+                         'Reason for Adjustment'} *
                       </Label>
                 <Input
                   id="reason"
                   value={transactionData.reason}
                   onChange={(e) => setTransactionData({ ...transactionData, reason: e.target.value })}
                         className="border-2 border-accent/20 focus:border-accent/50 h-12 text-base"
-                        placeholder="e.g., New shipment received, Restock, etc."
+                        placeholder={transactionData.transaction_type === 'stock_in' ? 'e.g., New shipment received, Restock, etc.' : 
+                                   transactionData.transaction_type === 'stock_out' ? 'e.g., Used in service, Damaged, Sold, etc.' : 
+                                   'e.g., Stock count correction, Found discrepancy, etc.'}
                         required
                 />
               </div>
@@ -2509,10 +2559,28 @@ export default function Inventory() {
                   {/* Summary */}
                   {parseInt(transactionData.quantity) > 0 && (
                     <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                      <h4 className="font-semibold text-dark-gray mb-3">Stock Addition Summary</h4>
+                      <h4 className="font-semibold text-dark-gray mb-3">
+                        {transactionData.transaction_type === 'stock_in' ? 'Stock Addition Summary' : 
+                         transactionData.transaction_type === 'stock_out' ? 'Stock Removal Summary' : 
+                         'Stock Adjustment Summary'}
+                      </h4>
                       <div className="space-y-2 text-sm">
                         {(() => {
                           const displayItem = selectedItem || items.find(item => item.id === transactionData.item_id);
+                          const quantity = parseInt(transactionData.quantity || '0');
+                          const isStockIn = transactionData.transaction_type === 'stock_in';
+                          const isStockOut = transactionData.transaction_type === 'stock_out';
+                          const isAdjustment = transactionData.transaction_type === 'adjustment';
+                          
+                          let newStock = displayItem?.current_stock || 0;
+                          if (isStockIn) {
+                            newStock += quantity;
+                          } else if (isStockOut) {
+                            newStock -= quantity;
+                          } else if (isAdjustment) {
+                            newStock += quantity; // Adjustments can be positive or negative
+                          }
+                          
                           return (
                             <>
                               <div className="flex justify-between">
@@ -2520,13 +2588,17 @@ export default function Inventory() {
                                 <span className="font-medium">{displayItem?.current_stock || 'N/A'}</span>
                               </div>
                               <div className="flex justify-between">
-                                <span className="text-medium-gray">Adding:</span>
-                                <span className="font-medium text-accent">+{transactionData.quantity}</span>
+                                <span className="text-medium-gray">
+                                  {isStockIn ? 'Adding:' : isStockOut ? 'Removing:' : 'Adjusting by:'}
+                                </span>
+                                <span className={`font-medium ${isStockIn ? 'text-green-600' : isStockOut ? 'text-red-600' : 'text-blue-600'}`}>
+                                  {isStockIn ? '+' : isStockOut ? '-' : quantity >= 0 ? '+' : ''}{transactionData.quantity}
+                                </span>
                               </div>
                               <div className="flex justify-between border-t border-primary/20 pt-2">
                                 <span className="font-semibold text-dark-gray">New Stock Total:</span>
                                 <span className="font-bold text-primary">
-                                  {(displayItem?.current_stock || 0) + parseInt(transactionData.quantity || '0')}
+                                  {newStock}
                                 </span>
                               </div>
                             </>
@@ -2546,7 +2618,9 @@ export default function Inventory() {
                     className="bg-accent hover:bg-accent/90 text-white flex-1 h-12 text-base font-semibold"
                   >
                     <Package className="mr-2 h-5 w-5" />
-                    Add Stock
+                    {transactionData.transaction_type === 'stock_in' ? 'Add Stock' : 
+                     transactionData.transaction_type === 'stock_out' ? 'Remove Stock' : 
+                     'Adjust Stock'}
                   </Button>
                   <Button 
                     type="button" 

@@ -35,3 +35,4 @@ SELECT 'Service templates permissions fixed! All users now have access.' as stat
 
 
 
+
