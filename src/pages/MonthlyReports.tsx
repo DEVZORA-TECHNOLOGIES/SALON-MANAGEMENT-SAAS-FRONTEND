@@ -31,6 +31,7 @@ interface MonthlyReportData {
     mobile_money: number;
     bank_transfer: number;
     credit: number;
+    other: number;
   };
   worker_performance: Array<{
     worker_name: string;
@@ -69,11 +70,14 @@ const MonthlyReports: React.FC = () => {
           service_price,
           created_at,
           customer_id,
-          staff_member_id
+          staff_member_id,
+          payment_type,
+          payment_amount,
+          payment_status
         `)
         .gte('created_at', startOfMonth.toISOString())
         .lte('created_at', endOfMonth.toISOString())
-        .eq('status', 'completed');
+        .eq('status', 'completed') as any;
 
       if (servicesError) throw servicesError;
       console.log('Fetched services:', services?.length || 0);
@@ -95,14 +99,25 @@ const MonthlyReports: React.FC = () => {
       const uniqueCustomers = new Set(services.map(s => s.customer_id)).size;
       const averageServiceValue = totalServices > 0 ? totalRevenue / totalServices : 0;
 
-      // Payment breakdown - simplified since payment_type is not in services table
-      const paymentBreakdown = {
-        cash: totalRevenue * 0.6, // Assume 60% cash
-        card: totalRevenue * 0.25, // Assume 25% card
-        mobile_money: totalRevenue * 0.1, // Assume 10% mobile money
-        bank_transfer: totalRevenue * 0.05, // Assume 5% bank transfer
-        credit: 0, // No credit for now
-      };
+      // Payment breakdown - calculate from actual payment data
+      const paymentBreakdown = services.reduce((acc, service) => {
+        const paymentType = service.payment_type || 'cash'; // Default to cash if not set
+        const amount = service.payment_amount || service.service_price; // Use payment_amount if available, otherwise service_price
+        
+        if (!acc[paymentType]) {
+          acc[paymentType] = 0;
+        }
+        acc[paymentType] += amount;
+        
+        return acc;
+      }, {
+        cash: 0,
+        card: 0,
+        mobile_money: 0,
+        bank_transfer: 0,
+        credit: 0,
+        other: 0
+      });
 
       // Top services
       const serviceCounts = services.reduce((acc, service) => {
@@ -150,6 +165,7 @@ const MonthlyReports: React.FC = () => {
           mobile_money: paymentBreakdown.mobile_money || 0,
           bank_transfer: paymentBreakdown.bank_transfer || 0,
           credit: paymentBreakdown.credit || 0,
+          other: paymentBreakdown.other || 0,
         },
         worker_performance: workerPerformance,
       };
@@ -192,6 +208,7 @@ const MonthlyReports: React.FC = () => {
       ['Mobile Money', reportData.payment_breakdown.mobile_money.toString()],
       ['Bank Transfer', reportData.payment_breakdown.bank_transfer.toString()],
       ['Credit', reportData.payment_breakdown.credit.toString()],
+      ['Other', reportData.payment_breakdown.other.toString()],
       [''],
       ['Top Services', 'Count', 'Revenue'],
       ...reportData.top_services.map(service => [
