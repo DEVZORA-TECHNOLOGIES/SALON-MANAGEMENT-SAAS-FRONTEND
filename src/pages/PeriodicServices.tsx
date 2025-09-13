@@ -1251,29 +1251,8 @@ export default function PeriodicServices() {
         }
       }
 
-      // Create a payment record for this session
-      const paymentData = {
-        customer_id: service.customer_id,
-        amount: service.service_price,
-        payment_type: 'session_payment',
-        payment_method: 'cash', // Default to cash, can be updated later
-        description: `Session ${newCompletedSessions} payment for ${service.service_name}`,
-        service_id: service.id,
-        session_number: newCompletedSessions,
-        created_by: user?.id,
-        created_at: new Date().toISOString(),
-      };
-
-      const { error: paymentError } = await supabase
-        .from('payments' as any)
-        .insert([paymentData]);
-
-      if (paymentError) {
-        console.warn('Error creating payment record:', paymentError);
-        // Don't throw error, just log warning - the session completion is more important
-      } else {
-        console.log(`Payment record created for session ${newCompletedSessions}: ${formatCurrency(service.service_price)}`);
-      }
+      // Payment tracking is handled through the services table
+      // No separate payment record needed as payment info is stored in the service record
 
       // Create or update the individual session record
       const existingSession = sessions.find(s => 
@@ -1932,29 +1911,8 @@ export default function PeriodicServices() {
             console.log('Session service created successfully:', newService);
           }
 
-          // Create payment record
-          const paymentData = {
-            customer_id: service.customer_id,
-            amount: service.service_price,
-            payment_type: 'session_payment',
-            payment_method: 'cash',
-            description: `Session ${newCompletedSessions} payment for ${service.service_name}`,
-            service_id: service.id,
-            session_number: newCompletedSessions,
-            created_by: user?.id,
-            created_at: new Date().toISOString(),
-          };
-
-          const { error: paymentError } = await supabase
-            .from('payments' as any)
-            .insert([paymentData]);
-
-          if (paymentError) {
-            console.error('Payment creation failed:', paymentError);
-            // Don't throw error, just log warning
-          } else {
-            console.log('Payment record created successfully');
-          }
+          // Payment tracking is handled through the services table
+          // No separate payment record needed as payment info is stored in the service record
 
           // Update the periodic service's next appointment
           const nextAppointment = calculateNextSessionAppointment(service);

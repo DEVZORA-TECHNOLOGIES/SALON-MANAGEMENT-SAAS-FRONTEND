@@ -185,26 +185,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       
       const profilePromise = (async () => {
-        // First try to fetch existing profile
+      // First try to fetch existing profile
         console.log('Step 1: Fetching existing profile...');
-        let profile = await fetchProfile(user.id);
-        
-        if (profile) {
-          console.log('Existing profile found:', profile);
-          return profile;
-        }
-
-        // Profile doesn't exist, create it
-        console.log('Step 2: No existing profile, creating new one...');
-        profile = await createProfile(user.id, user.email, (user.user_metadata as UserMetadata)?.full_name);
-        
-        if (profile) {
-          console.log('Profile ensured successfully:', profile);
-        } else {
-          console.error('Failed to ensure profile for user:', user.email);
-        }
-        
+      let profile = await fetchProfile(user.id);
+      
+      if (profile) {
+        console.log('Existing profile found:', profile);
         return profile;
+      }
+
+      // Profile doesn't exist, create it
+        console.log('Step 2: No existing profile, creating new one...');
+      profile = await createProfile(user.id, user.email, (user.user_metadata as UserMetadata)?.full_name);
+      
+      if (profile) {
+        console.log('Profile ensured successfully:', profile);
+      } else {
+        console.error('Failed to ensure profile for user:', user.email);
+      }
+      
+      return profile;
       })();
       
       try {
