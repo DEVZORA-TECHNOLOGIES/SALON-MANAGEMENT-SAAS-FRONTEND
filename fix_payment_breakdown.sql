@@ -61,3 +61,4 @@ SELECT
   COUNT(CASE WHEN payment_type IS NOT NULL THEN 1 END) as services_with_payment_type,
   COUNT(CASE WHEN payment_amount IS NOT NULL THEN 1 END) as services_with_payment_amount
 FROM public.services;
+
