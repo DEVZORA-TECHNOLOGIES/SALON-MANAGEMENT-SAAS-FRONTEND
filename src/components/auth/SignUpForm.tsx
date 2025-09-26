@@ -59,7 +59,7 @@ export function SignUpForm() {
           data: {
             full_name: fullName,
           },
-          emailRedirectTo: `${window.location.origin}/auth/confirm`,
+          emailRedirectTo: 'https://lifecaresalon.devzoratech.com/auth/confirm',
         },
       });
 

@@ -75,7 +75,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
         type: 'signup',
         email: email.trim(),
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/confirm`,
+          emailRedirectTo: 'https://lifecaresalon.devzoratech.com/auth/confirm',
         },
       });
 

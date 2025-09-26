@@ -44,7 +44,7 @@ export function SupabaseDiagnostic() {
       console.log('Testing email service...');
       const { error: emailError } = await supabase.auth.resetPasswordForEmail(
         'test@example.com', // This will fail but we can check the error type
-        { redirectTo: 'http://localhost:3000/test' }
+        { redirectTo: 'https://lifecaresalon.devzoratech.com/auth/reset-password' }
       );
       
       // If it's a rate limit or email not found error, the service is working

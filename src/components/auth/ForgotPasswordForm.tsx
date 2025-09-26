@@ -28,11 +28,14 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
 
     try {
       console.log('Attempting to send password reset email to:', email);
-      console.log('Redirect URL:', `${window.location.origin}/auth/reset-password`);
+      
+      // Use production URL for password reset
+      const resetUrl = 'https://lifecaresalon.devzoratech.com/auth/reset-password';
+      console.log('Reset URL:', resetUrl);
       
       // Try the standard password reset method first
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/reset-password`,
+        redirectTo: resetUrl,
       });
 
       console.log('Password reset response:', { error });
@@ -48,7 +51,7 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
             type: 'recovery',
             email: email,
             options: {
-              emailRedirectTo: `${window.location.origin}/auth/reset-password`,
+              emailRedirectTo: resetUrl,
             },
           });
           
