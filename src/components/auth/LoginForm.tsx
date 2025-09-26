@@ -7,7 +7,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff, Loader2, Mail, AlertTriangle } from "lucide-react";
 
-export function LoginForm() {
+interface LoginFormProps {
+  onForgotPassword?: () => void;
+}
+
+export function LoginForm({ onForgotPassword }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -150,6 +154,19 @@ export function LoginForm() {
           "Sign In"
         )}
       </Button>
+
+      {/* Forgot Password Link */}
+      <div className="text-center">
+        <Button
+          type="button"
+          variant="link"
+          onClick={onForgotPassword}
+          className="text-primary hover:text-primary/80 text-sm font-medium"
+          disabled={isLoading}
+        >
+          Forgot your password?
+        </Button>
+      </div>
 
       {showEmailVerification && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">

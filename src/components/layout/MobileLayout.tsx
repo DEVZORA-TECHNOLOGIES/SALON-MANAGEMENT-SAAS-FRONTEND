@@ -12,9 +12,9 @@ export function MobileLayout({ children }: MobileLayoutProps) {
 
   if (isMobile) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gray-50 w-full max-w-full overflow-x-hidden">
         {/* Main Content */}
-        <div className="pb-24"> {/* Increased padding for the new professional nav */}
+        <div className="pb-24 w-full max-w-full overflow-x-hidden"> {/* Increased padding for the new professional nav */}
           {children}
         </div>
         

@@ -82,7 +82,7 @@ export function MobileCustomersLayout({
   }
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4 p-4 w-full max-w-full overflow-x-hidden">
       {/* Mobile Header */}
       <div className="flex items-center justify-between mb-4">
         <div>

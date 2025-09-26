@@ -82,13 +82,13 @@ export function AppLayout({ children }: AppLayoutProps) {
             )}
           </header>
 
-          <main className="flex-1 overflow-y-auto">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full">
             {children}
           </main>
           
           {/* Footer with Professional Notice */}
-          <footer className="bg-gray-50 border-t border-gray-200 py-4 sm:py-6 px-2 sm:px-6">
-            <div className="container mx-auto">
+          <footer className="bg-gray-50 border-t border-gray-200 py-4 sm:py-6 px-2 sm:px-6 w-full max-w-full overflow-x-hidden">
+            <div className="container mx-auto w-full max-w-full">
               <div className="bg-gradient-to-r from-muted to-accent/20 border border-border rounded-lg p-3 sm:p-4">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-0">
                   <div className="flex items-center gap-2 sm:gap-3">

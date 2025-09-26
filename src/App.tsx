@@ -19,6 +19,7 @@ import NotFound from "./pages/NotFound";
 import { AccessDenied } from "./components/ui/AccessDenied";
 import AdminManagement from "./pages/AdminManagement";
 import { EmailConfirmation } from "./components/auth/EmailConfirmation";
+import { ResetPasswordForm } from "./components/auth/ResetPasswordForm";
 import { Profile } from "@/hooks/useAuth";
 import { isAdmin } from "@/utils/permissions";
 import { AccessControl } from "@/components/ui/AccessControl";
@@ -180,6 +181,7 @@ const App = () => (
           <Routes>
             {/* Public routes that don't require authentication */}
             <Route path="/auth/confirm" element={<EmailConfirmation />} />
+            <Route path="/auth/reset-password" element={<ResetPasswordForm />} />
             
             {/* Protected routes */}
             <Route path="/*" element={<AppContent />} />

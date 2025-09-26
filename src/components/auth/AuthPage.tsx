@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoginForm } from "./LoginForm";
 import { SignUpForm } from "./SignUpForm";
+import { ForgotPasswordForm } from "./ForgotPasswordForm";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle, Zap, Shield, Star, Mail, Phone, MapPin, Scissors, Package, Award } from "lucide-react";
 import lifeCareLogo from "@/assets/life-care-logo-2.png";
@@ -10,6 +11,7 @@ import rightColumnBg from "@/assets/right_column_bg.jpg";
 
 export function AuthPage() {
   const [activeTab, setActiveTab] = useState("login");
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -39,37 +41,41 @@ export function AuthPage() {
                 <p className="text-base text-medium-gray">Choose your preferred method to continue</p>
               </div>
               
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 bg-cream p-1 rounded-lg border border-cream">
-                  <TabsTrigger 
-                    value="login" 
-                    className={`rounded-md transition-all ${
-                      activeTab === "login" 
-                        ? "bg-primary text-primary-foreground shadow-lg font-semibold" 
-                        : "text-dark-gray hover:text-primary hover:bg-light-cream"
-                    }`}
-                  >
-                    Sign In
-                  </TabsTrigger>
-                  <TabsTrigger 
-                    value="signup" 
-                    className={`rounded-md transition-all ${
-                      activeTab === "signup" 
-                        ? "bg-primary text-primary-foreground shadow-lg font-semibold" 
-                        : "text-dark-gray hover:text-primary hover:bg-light-cream"
-                    }`}
-                  >
-                    Sign Up
-                  </TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="login" className="mt-6">
-                  <LoginForm />
-                </TabsContent>
-                <TabsContent value="signup" className="mt-6">
-                  <SignUpForm />
-                </TabsContent>
-              </Tabs>
+              {showForgotPassword ? (
+                <ForgotPasswordForm onBackToLogin={() => setShowForgotPassword(false)} />
+              ) : (
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                  <TabsList className="grid w-full grid-cols-2 bg-cream p-1 rounded-lg border border-cream">
+                    <TabsTrigger 
+                      value="login" 
+                      className={`rounded-md transition-all ${
+                        activeTab === "login" 
+                          ? "bg-primary text-primary-foreground shadow-lg font-semibold" 
+                          : "text-dark-gray hover:text-primary hover:bg-light-cream"
+                      }`}
+                    >
+                      Sign In
+                    </TabsTrigger>
+                    <TabsTrigger 
+                      value="signup" 
+                      className={`rounded-md transition-all ${
+                        activeTab === "signup" 
+                          ? "bg-primary text-primary-foreground shadow-lg font-semibold" 
+                          : "text-dark-gray hover:text-primary hover:bg-light-cream"
+                      }`}
+                    >
+                      Sign Up
+                    </TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="login" className="mt-6">
+                    <LoginForm onForgotPassword={() => setShowForgotPassword(true)} />
+                  </TabsContent>
+                  <TabsContent value="signup" className="mt-6">
+                    <SignUpForm />
+                  </TabsContent>
+                </Tabs>
+              )}
             </div>
           </div>
         </div>

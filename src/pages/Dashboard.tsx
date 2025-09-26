@@ -254,7 +254,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto p-6 space-y-6 w-full max-w-full overflow-x-hidden">
       {/* Professional Notice */}
       <div className="bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 rounded-lg p-4 mb-6 shadow-sm">
         <div className="flex items-start gap-3">

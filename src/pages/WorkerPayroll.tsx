@@ -633,7 +633,7 @@ export default function WorkerPayroll() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FBF7F4] to-[#E5DFD3]">
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto p-6 space-y-6 w-full max-w-full overflow-x-hidden">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>

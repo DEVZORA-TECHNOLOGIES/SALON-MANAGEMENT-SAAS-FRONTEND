@@ -1,8 +1,29 @@
 #root {
-  max-width: 1280px;
+  width: 100%;
+  min-height: 100vh;
   margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+  padding: 0;
+  text-align: left;
+}
+
+/* Mobile-specific root styles */
+@media (max-width: 768px) {
+  #root {
+    padding: 0;
+    margin: 0;
+    width: 100vw;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+}
+
+/* Desktop-specific root styles */
+@media (min-width: 769px) {
+  #root {
+    max-width: 1280px;
+    padding: 2rem;
+    text-align: center;
+  }
 }
 
 .logo {
