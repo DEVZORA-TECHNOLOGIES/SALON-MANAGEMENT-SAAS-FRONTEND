@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import greatNaturalsLogo from "@/assets/life-care-logo-2.png";
+import lifeCareLogo from "@/assets/life-care-logo-2.png";
 import { formatCurrency } from "@/lib/utils";
 
 interface Service {
@@ -98,8 +98,8 @@ export function ReceiptDialog({ isOpen, onClose, service }: ReceiptDialogProps) 
       <DialogContent className="sm:max-w-lg">
         <DialogHeader className="text-center space-y-2">
           <img 
-            src={greatNaturalsLogo} 
-            alt="Great Naturals" 
+            src={lifeCareLogo} 
+            alt="Life Care Salon" 
             className="mx-auto h-24 w-auto object-contain"
           />
           <DialogTitle className="text-2xl font-bold text-center text-gray-800">Receipt</DialogTitle>
@@ -107,7 +107,7 @@ export function ReceiptDialog({ isOpen, onClose, service }: ReceiptDialogProps) 
         
         <div className="space-y-4 print:text-black">
           <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold text-primary tracking-wide">GREAT NATURALS</h2>
+            <h2 className="text-2xl font-bold text-primary tracking-wide">LIFE CARE SALON</h2>
             <p className="text-sm text-muted-foreground font-medium">To reach your goal</p>
           </div>
           
@@ -174,7 +174,7 @@ export function ReceiptDialog({ isOpen, onClose, service }: ReceiptDialogProps) 
           </div>
 
           <div className="text-center text-xs text-muted-foreground space-y-1 border-t pt-4">
-            <p>Thank you for choosing Great Naturals!</p>
+            <p>Thank you for choosing Life Care Salon!</p>
             <p>We hope to see you again soon.</p>
           </div>
         </div>
