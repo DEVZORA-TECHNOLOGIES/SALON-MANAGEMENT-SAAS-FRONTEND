@@ -19,10 +19,13 @@ import { useIsMobile } from "@/hooks/use-mobile";
 interface DailyReportData {
   worker_id: string;
   worker_name: string;
+  is_external: boolean;
   services: Array<{
     id: string;
     service_name: string;
     amount: number;
+    net_amount: number;
+    external_worker_payment: number;
     payment_type: string;
     commission_rate: number;
     commission_amount: number;
@@ -45,6 +48,7 @@ interface ReportSummary {
   total_services_amount: number;
   total_commission: number;
   total_cash: number;
+  total_external_worker_payments: number;
   payment_breakdown: {
     cash: number;
     card: number;
@@ -98,6 +102,9 @@ const DailyReports: React.FC = () => {
           payment_type,
           commission_rate,
           date_time,
+          external_worker_name,
+          external_worker_payment,
+          external_worker_phone,
           customers!inner(name),
           workers(name, commission_rate)
         `)
@@ -127,6 +134,7 @@ const DailyReports: React.FC = () => {
           name: s.service_name,
           price: s.service_price,
           worker: s.workers?.name || 'No worker',
+          externalWorker: s.external_worker_name || 'No external worker',
           dateTime: s.date_time
         }))
       });
@@ -140,6 +148,7 @@ const DailyReports: React.FC = () => {
           name: s.service_name,
           price: s.service_price,
           worker: s.workers?.name || 'No worker',
+          externalWorker: s.external_worker_name || 'No external worker',
           dateTime: s.date_time
         }))
       });
@@ -226,6 +235,7 @@ const DailyReports: React.FC = () => {
       let totalServicesAmount = 0;
       let totalCommission = 0;
       let totalExpenses = 0;
+      let totalExternalWorkerPayments = 0;
       const paymentBreakdown = {
         cash: 0,
         card: 0,
@@ -243,24 +253,40 @@ const DailyReports: React.FC = () => {
       // Process regular services
       console.log('Processing services for daily report:', services?.length || 0, 'services');
       services?.forEach(service => {
+        // Prioritize external worker name, then regular worker name, then 'Unknown Worker'
+        const workerId = service.external_worker_name || service.workers?.name || 'Unknown Worker';
+        const workerName = service.external_worker_name || service.workers?.name || 'Unknown Worker';
+        const isExternalWorker = !!service.external_worker_name;
+        
+        // Calculate commission based on net amount for external services
+        const externalWorkerPayment = service.external_worker_payment || 0;
+        const netAmount = service.service_price - externalWorkerPayment;
+        const commissionRate = service.commission_rate ?? service.workers?.commission_rate ?? 0;
+        
+        // For external services, commission is calculated on net amount (after external worker payment)
+        // For regular services, commission is calculated on full service price
+        const commissionBaseAmount = isExternalWorker ? netAmount : service.service_price;
+        const commissionAmount = (commissionBaseAmount * commissionRate) / 100;
+        
         console.log('Processing service:', {
           id: service.id,
           name: service.service_name,
           price: service.service_price,
           worker: service.workers?.name || 'No worker assigned',
-          commissionRate: service.commission_rate
+          externalWorker: service.external_worker_name || 'No external worker',
+          externalWorkerPayment: externalWorkerPayment,
+          netAmount: netAmount,
+          commissionRate: commissionRate,
+          commissionBaseAmount: commissionBaseAmount,
+          commissionAmount: commissionAmount,
+          isExternalService: isExternalWorker
         });
-        
-        const workerId = service.workers?.name || 'Unknown Worker';
-        const workerName = service.workers?.name || 'Unknown Worker';
-        // Use service commission rate, fallback to worker's default commission rate, then 0
-        const commissionRate = service.commission_rate ?? service.workers?.commission_rate ?? 0;
-        const commissionAmount = (service.service_price * commissionRate) / 100;
         
         // Commission calculation working correctly
         
         totalServicesAmount += service.service_price;
         totalCommission += commissionAmount;
+        totalExternalWorkerPayments += externalWorkerPayment;
 
         // Update payment breakdown
         const paymentType = service.payment_type || 'cash';
@@ -272,6 +298,7 @@ const DailyReports: React.FC = () => {
           workerMap.set(workerId, {
             worker_id: workerId,
             worker_name: workerName,
+            is_external: isExternalWorker,
             services: [],
             total_amount: 0,
             total_commission: 0,
@@ -291,6 +318,8 @@ const DailyReports: React.FC = () => {
           id: service.id,
           service_name: service.service_name,
           amount: service.service_price,
+          net_amount: netAmount,
+          external_worker_payment: externalWorkerPayment,
           payment_type: paymentType,
           commission_rate: commissionRate,
           commission_amount: commissionAmount,
@@ -324,6 +353,7 @@ const DailyReports: React.FC = () => {
         total_services_amount: totalServicesAmount,
         total_commission: totalCommission,
         total_cash: totalCash,
+        total_external_worker_payments: totalExternalWorkerPayments,
         payment_breakdown: paymentBreakdown,
         worker_count: reportDataArray.length,
         service_count: services?.length || 0,
@@ -479,7 +509,14 @@ const DailyReports: React.FC = () => {
                   <SelectItem value="all">All Workers</SelectItem>
                   {reportData.map((worker) => (
                     <SelectItem key={worker.worker_id} value={worker.worker_name}>
-                      {worker.worker_name}
+                      <div className="flex items-center gap-2">
+                        <span>{worker.worker_name}</span>
+                        {worker.is_external && (
+                          <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
+                            External Service
+                          </Badge>
+                        )}
+                      </div>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -582,7 +619,14 @@ const DailyReports: React.FC = () => {
               .map((worker) => (
                 <Card key={worker.worker_id}>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-lg">{worker.worker_name}</CardTitle>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-lg">{worker.worker_name}</CardTitle>
+                      {worker.is_external && (
+                        <Badge variant="secondary" className="bg-orange-100 text-orange-800 border-orange-200">
+                          External Service
+                        </Badge>
+                      )}
+                    </div>
                     <div className="flex justify-between text-sm text-gray-600">
                       <span>Services: {worker.services.length}</span>
                       <span>Total: {worker.total_amount.toLocaleString()} UGX</span>
@@ -864,7 +908,14 @@ const DailyReports: React.FC = () => {
               {filteredData.map((worker) => (
                 <div key={worker.worker_id} className="border border-primary/20 rounded-lg p-4">
                   <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-lg font-bold text-primary">{worker.worker_name}</h3>
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-lg font-bold text-primary">{worker.worker_name}</h3>
+                      {worker.is_external && (
+                        <Badge variant="secondary" className="bg-orange-100 text-orange-800 border-orange-200">
+                          External Service
+                        </Badge>
+                      )}
+                    </div>
                     <div className="flex gap-4 text-sm">
                       <span className="text-medium-gray">
                         Total: <span className="font-bold text-primary">{formatCurrency(worker.total_amount)}</span>
