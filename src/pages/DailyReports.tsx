@@ -49,7 +49,16 @@ interface ReportSummary {
   total_commission: number;
   total_cash: number;
   total_external_worker_payments: number;
+  total_inventory_sales: number;
   payment_breakdown: {
+    cash: number;
+    card: number;
+    mobile_money: number;
+    bank_transfer: number;
+    credit: number;
+    other: number;
+  };
+  inventory_payment_breakdown: {
     cash: number;
     card: number;
     mobile_money: number;
@@ -59,12 +68,21 @@ interface ReportSummary {
   };
   worker_count: number;
   service_count: number;
+  inventory_sales_count: number;
   total_expenses: number;
   expenses: Array<{
     id: string;
     name: string;
     amount: number;
     category: string;
+  }>;
+  inventory_sales: Array<{
+    id: string;
+    customer_name: string;
+    total_amount: number;
+    payment_method: string;
+    items_count: number;
+    created_at: string;
   }>;
 }
 
@@ -230,13 +248,36 @@ const DailyReports: React.FC = () => {
         // Don't fail the whole report for expenses error
       }
 
+      // Fetch inventory sales for the selected date
+      const { data: inventorySales, error: inventorySalesError } = await supabase
+        .from('sales_transactions')
+        .select('id, customer_name, total_amount, payment_method, items_count, created_at')
+        .gte('created_at', startOfDay.toISOString())
+        .lte('created_at', endOfDay.toISOString())
+        .eq('status', 'completed')
+        .order('created_at');
+
+      if (inventorySalesError) {
+        console.error('Error fetching inventory sales:', inventorySalesError);
+        // Don't fail the whole report for inventory sales error
+      }
+
       // Process data to group by worker
       const workerMap = new Map<string, DailyReportData>();
       let totalServicesAmount = 0;
       let totalCommission = 0;
       let totalExpenses = 0;
       let totalExternalWorkerPayments = 0;
+      let totalInventorySales = 0;
       const paymentBreakdown = {
+        cash: 0,
+        card: 0,
+        mobile_money: 0,
+        bank_transfer: 0,
+        credit: 0,
+        other: 0,
+      };
+      const inventoryPaymentBreakdown = {
         cash: 0,
         card: 0,
         mobile_money: 0,
@@ -248,6 +289,19 @@ const DailyReports: React.FC = () => {
       // Calculate total expenses
       if (expenses) {
         totalExpenses = expenses.reduce((sum, expense) => sum + (expense.amount || 0), 0);
+      }
+
+      // Calculate total inventory sales and payment breakdown
+      if (inventorySales) {
+        totalInventorySales = inventorySales.reduce((sum, sale) => sum + (sale.total_amount || 0), 0);
+        
+        // Process inventory payment breakdown
+        inventorySales.forEach(sale => {
+          const paymentMethod = sale.payment_method || 'cash';
+          if (paymentMethod in inventoryPaymentBreakdown) {
+            inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += sale.total_amount || 0;
+          }
+        });
       }
 
       // Process regular services
@@ -354,11 +408,15 @@ const DailyReports: React.FC = () => {
         total_commission: totalCommission,
         total_cash: totalCash,
         total_external_worker_payments: totalExternalWorkerPayments,
+        total_inventory_sales: totalInventorySales,
         payment_breakdown: paymentBreakdown,
+        inventory_payment_breakdown: inventoryPaymentBreakdown,
         worker_count: reportDataArray.length,
         service_count: services?.length || 0,
+        inventory_sales_count: inventorySales?.length || 0,
         total_expenses: totalExpenses,
         expenses: expenses || [],
+        inventory_sales: inventorySales || [],
       });
 
     } catch (error) {
@@ -761,7 +819,7 @@ const DailyReports: React.FC = () => {
 
       {/* Summary Cards */}
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
@@ -769,6 +827,18 @@ const DailyReports: React.FC = () => {
                 <div>
                   <p className="text-sm text-medium-gray">Total Services</p>
                   <p className="text-2xl font-bold text-primary">{formatCurrency(summary.total_services_amount)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <Banknote className="h-5 w-5 text-orange-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Inventory Sales</p>
+                  <p className="text-2xl font-bold text-orange-600">{formatCurrency(summary.total_inventory_sales)}</p>
                 </div>
               </div>
             </CardContent>
@@ -826,6 +896,54 @@ const DailyReports: React.FC = () => {
         </div>
       )}
 
+      {/* Combined Revenue & Profit Card */}
+      {summary && (
+        <Card className="bg-gradient-to-r from-blue-50 to-green-50 border-blue-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-blue-800">
+              <BarChart3 className="h-5 w-5" />
+              Daily Revenue & Profit Overview
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="text-center p-4 bg-white rounded-lg shadow-sm">
+                <div className="text-3xl font-bold text-blue-600 mb-2">
+                  {formatCurrency(summary.total_services_amount + summary.total_inventory_sales)}
+                </div>
+                <div className="text-sm text-gray-600">Total Daily Revenue</div>
+                <div className="text-xs text-gray-500 mt-1">
+                  Services: {formatCurrency(summary.total_services_amount)} + 
+                  Inventory: {formatCurrency(summary.total_inventory_sales)}
+                </div>
+              </div>
+              
+              <div className="text-center p-4 bg-white rounded-lg shadow-sm">
+                <div className="text-3xl font-bold text-green-600 mb-2">
+                  {formatCurrency((summary.total_services_amount + summary.total_inventory_sales) - summary.total_commission - summary.total_expenses)}
+                </div>
+                <div className="text-sm text-gray-600">Total Net Profit</div>
+                <div className="text-xs text-gray-500 mt-1">
+                  Revenue - Commission - Expenses
+                </div>
+              </div>
+              
+              <div className="text-center p-4 bg-white rounded-lg shadow-sm">
+                <div className="text-3xl font-bold text-purple-600 mb-2">
+                  {summary.total_services_amount + summary.total_inventory_sales > 0 
+                    ? Math.round(((summary.total_services_amount + summary.total_inventory_sales) - summary.total_commission - summary.total_expenses) / (summary.total_services_amount + summary.total_inventory_sales) * 100)
+                    : 0}%
+                </div>
+                <div className="text-sm text-gray-600">Profit Margin</div>
+                <div className="text-xs text-gray-500 mt-1">
+                  Net Profit / Total Revenue
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Payment Breakdown */}
       {summary && (
         <Card>
@@ -877,6 +995,43 @@ const DailyReports: React.FC = () => {
                       )}
                     </div>
                     <span className="font-bold text-red-600">{formatCurrency(expense.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Inventory Sales Section */}
+      {summary && summary.inventory_sales.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Banknote className="h-5 w-5 text-accent" />
+              Daily Inventory Sales
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-orange-50 rounded-lg">
+                <span className="text-lg font-semibold text-orange-700">Total Inventory Sales</span>
+                <span className="text-2xl font-bold text-orange-700">{formatCurrency(summary.total_inventory_sales)}</span>
+              </div>
+              
+              <div className="grid gap-2">
+                {summary.inventory_sales.map((sale) => (
+                  <div key={sale.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
+                    <div>
+                      <span className="font-medium">{sale.customer_name}</span>
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        {sale.items_count} items
+                      </Badge>
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        {sale.payment_method}
+                      </Badge>
+                    </div>
+                    <span className="font-bold text-orange-600">{formatCurrency(sale.total_amount)}</span>
                   </div>
                 ))}
               </div>
