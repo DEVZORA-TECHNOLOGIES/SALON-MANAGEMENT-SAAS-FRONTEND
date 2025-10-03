@@ -30,6 +30,7 @@ import Expenses from "./pages/Expenses";
 import ServiceTemplates from "./pages/ServiceTemplates";
 import DailyReports from "./pages/DailyReports";
 import MonthlyReports from "./pages/MonthlyReports";
+import TipsManagement from "./pages/TipsManagement";
 import { PWAInstallPrompt } from "./components/pwa/PWAInstallPrompt";
 
 const queryClient = new QueryClient();
@@ -126,6 +127,11 @@ function AppContent() {
             <Route path="/monthly-reports" element={
               <PageAccessControl profile={profile} pageKey="monthly-reports">
                 <MonthlyReports />
+              </PageAccessControl>
+            } />
+            <Route path="/tips-management" element={
+              <PageAccessControl profile={profile} pageKey="tips-management">
+                <TipsManagement />
               </PageAccessControl>
             } />
           <Route path="/settings" element={

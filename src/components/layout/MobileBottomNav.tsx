@@ -22,7 +22,8 @@ import {
   TrendingUp,
   DollarSign,
   Receipt,
-  Shield
+  Shield,
+  Gift
 } from 'lucide-react';
 
 interface MobileBottomNavProps {
@@ -77,6 +78,12 @@ const secondaryNavigationItems = [
     href: '/monthly-reports',
     icon: FileText,
     label: 'Monthly Reports'
+  },
+  {
+    name: 'Tips Management',
+    href: '/tips-management',
+    icon: Gift,
+    label: 'Tips Management'
   },
   {
     name: 'Financial Analytics',

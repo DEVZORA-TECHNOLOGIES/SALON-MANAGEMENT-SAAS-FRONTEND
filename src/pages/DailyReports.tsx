@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, Download, Filter, DollarSign, Users, TrendingUp, CreditCard, Smartphone, Banknote, Receipt, BarChart3 } from "lucide-react";
+import { CalendarIcon, Download, Filter, DollarSign, Users, TrendingUp, CreditCard, Smartphone, Banknote, Receipt, BarChart3, Gift } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,6 +50,7 @@ interface ReportSummary {
   total_cash: number;
   total_external_worker_payments: number;
   total_inventory_sales: number;
+  total_tips: number;
   payment_breakdown: {
     cash: number;
     card: number;
@@ -66,9 +67,18 @@ interface ReportSummary {
     credit: number;
     other: number;
   };
+  tips_payment_breakdown: {
+    cash: number;
+    card: number;
+    mobile_money: number;
+    bank_transfer: number;
+    credit: number;
+    other: number;
+  };
   worker_count: number;
   service_count: number;
   inventory_sales_count: number;
+  tips_count: number;
   total_expenses: number;
   expenses: Array<{
     id: string;
@@ -83,6 +93,16 @@ interface ReportSummary {
     payment_method: string;
     items_count: number;
     created_at: string;
+  }>;
+  tips: Array<{
+    id: string;
+    customer_name: string;
+    service_name: string;
+    tip_amount: number;
+    payment_method: string;
+    tip_date: string;
+    notes?: string;
+    worker_name?: string;
   }>;
 }
 
@@ -118,6 +138,7 @@ const DailyReports: React.FC = () => {
           service_name,
           service_price,
           payment_type,
+          payment_amount,
           commission_rate,
           date_time,
           external_worker_name,
@@ -130,6 +151,18 @@ const DailyReports: React.FC = () => {
         .lte('date_time', endOfDay.toISOString())
         .eq('status', 'completed')
         .order('date_time');
+
+      // Fetch service payments for multiple payment methods
+      const { data: servicePayments, error: servicePaymentsError } = await supabase
+        .from('service_payments' as any)
+        .select('service_id, payment_method, amount')
+        .gte('created_at', startOfDay.toISOString())
+        .lte('created_at', endOfDay.toISOString());
+
+      if (servicePaymentsError) {
+        console.error('Error fetching service payments:', servicePaymentsError);
+        // Don't fail the whole report for service payments error
+      }
 
       // Note: Periodic services are no longer included in daily reports
       // Only individual session completions (which create service records) should appear
@@ -262,6 +295,28 @@ const DailyReports: React.FC = () => {
         // Don't fail the whole report for inventory sales error
       }
 
+      // Fetch tips for the selected date
+      const { data: tips, error: tipsError } = await supabase
+        .from('tips' as any)
+        .select(`
+          id, 
+          customer_name, 
+          service_name, 
+          tip_amount, 
+          payment_method, 
+          tip_date, 
+          notes,
+          workers(name)
+        `)
+        .gte('tip_date', startOfDay.toISOString().split('T')[0])
+        .lte('tip_date', endOfDay.toISOString().split('T')[0])
+        .order('created_at');
+
+      if (tipsError) {
+        console.error('Error fetching tips:', tipsError);
+        // Don't fail the whole report for tips error
+      }
+
       // Process data to group by worker
       const workerMap = new Map<string, DailyReportData>();
       let totalServicesAmount = 0;
@@ -269,6 +324,7 @@ const DailyReports: React.FC = () => {
       let totalExpenses = 0;
       let totalExternalWorkerPayments = 0;
       let totalInventorySales = 0;
+      let totalTips = 0;
       const paymentBreakdown = {
         cash: 0,
         card: 0,
@@ -278,6 +334,14 @@ const DailyReports: React.FC = () => {
         other: 0,
       };
       const inventoryPaymentBreakdown = {
+        cash: 0,
+        card: 0,
+        mobile_money: 0,
+        bank_transfer: 0,
+        credit: 0,
+        other: 0,
+      };
+      const tipsPaymentBreakdown = {
         cash: 0,
         card: 0,
         mobile_money: 0,
@@ -300,6 +364,19 @@ const DailyReports: React.FC = () => {
           const paymentMethod = sale.payment_method || 'cash';
           if (paymentMethod in inventoryPaymentBreakdown) {
             inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += sale.total_amount || 0;
+          }
+        });
+      }
+
+      // Calculate total tips and payment breakdown
+      if (tips) {
+        totalTips = tips.reduce((sum, tip) => sum + (tip.tip_amount || 0), 0);
+        
+        // Process tips payment breakdown
+        tips.forEach(tip => {
+          const paymentMethod = tip.payment_method || 'cash';
+          if (paymentMethod in tipsPaymentBreakdown) {
+            tipsPaymentBreakdown[paymentMethod as keyof typeof tipsPaymentBreakdown] += tip.tip_amount || 0;
           }
         });
       }
@@ -342,10 +419,22 @@ const DailyReports: React.FC = () => {
         totalCommission += commissionAmount;
         totalExternalWorkerPayments += externalWorkerPayment;
 
-        // Update payment breakdown
-        const paymentType = service.payment_type || 'cash';
-        if (paymentType in paymentBreakdown) {
-          paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        // Update payment breakdown - handle multiple payment methods
+        if (service.payment_type === 'multiple' && servicePayments) {
+          // For services with multiple payments, use the service_payments data
+          const servicePaymentMethods = servicePayments.filter(sp => sp.service_id === service.id);
+          servicePaymentMethods.forEach(payment => {
+            const paymentMethod = payment.payment_method || 'cash';
+            if (paymentMethod in paymentBreakdown) {
+              paymentBreakdown[paymentMethod as keyof typeof paymentBreakdown] += payment.amount || 0;
+            }
+          });
+        } else {
+          // For single payment method services
+          const paymentType = service.payment_type || 'cash';
+          if (paymentType in paymentBreakdown) {
+            paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+          }
         }
 
         if (!workerMap.has(workerId)) {
@@ -368,6 +457,9 @@ const DailyReports: React.FC = () => {
         }
 
         const workerData = workerMap.get(workerId)!;
+        // Determine payment type for display
+        const paymentType = service.payment_type || 'cash';
+
         workerData.services.push({
           id: service.id,
           service_name: service.service_name,
@@ -387,7 +479,21 @@ const DailyReports: React.FC = () => {
 
         workerData.total_amount += service.service_price;
         workerData.total_commission += commissionAmount;
-        workerData.payment_breakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        
+        // Update worker payment breakdown - handle multiple payment methods
+        if (service.payment_type === 'multiple' && servicePayments) {
+          // For services with multiple payments, use the service_payments data
+          const servicePaymentMethods = servicePayments.filter(sp => sp.service_id === service.id);
+          servicePaymentMethods.forEach(payment => {
+            const paymentMethod = payment.payment_method || 'cash';
+            if (paymentMethod in workerData.payment_breakdown) {
+              workerData.payment_breakdown[paymentMethod as keyof typeof workerData.payment_breakdown] += payment.amount || 0;
+            }
+          });
+        } else {
+          // For single payment method services
+          workerData.payment_breakdown[paymentType as keyof typeof workerData.payment_breakdown] += service.service_price;
+        }
         
         // Worker commission accumulation working correctly
       });
@@ -409,14 +515,21 @@ const DailyReports: React.FC = () => {
         total_cash: totalCash,
         total_external_worker_payments: totalExternalWorkerPayments,
         total_inventory_sales: totalInventorySales,
+        total_tips: totalTips,
         payment_breakdown: paymentBreakdown,
         inventory_payment_breakdown: inventoryPaymentBreakdown,
+        tips_payment_breakdown: tipsPaymentBreakdown,
         worker_count: reportDataArray.length,
         service_count: services?.length || 0,
         inventory_sales_count: inventorySales?.length || 0,
+        tips_count: tips?.length || 0,
         total_expenses: totalExpenses,
         expenses: expenses || [],
         inventory_sales: inventorySales || [],
+        tips: tips?.map(tip => ({
+          ...tip,
+          worker_name: tip.workers?.name || 'Unknown Worker'
+        })) || [],
       });
 
     } catch (error) {
@@ -819,7 +932,7 @@ const DailyReports: React.FC = () => {
 
       {/* Summary Cards */}
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
@@ -847,10 +960,22 @@ const DailyReports: React.FC = () => {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <Gift className="h-5 w-5 text-green-600" />
+                <div>
+                  <p className="text-sm text-medium-gray">Total Tips</p>
+                  <p className="text-2xl font-bold text-green-600">{formatCurrency(summary.total_tips)}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-blue-600" />
                 <div>
                   <p className="text-sm text-medium-gray">Total Commission</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(summary.total_commission)}</p>
+                  <p className="text-2xl font-bold text-blue-600">{formatCurrency(summary.total_commission)}</p>
                 </div>
               </div>
             </CardContent>
@@ -871,10 +996,10 @@ const DailyReports: React.FC = () => {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
-                <BarChart3 className="h-5 w-5 text-blue-600" />
+                <BarChart3 className="h-5 w-5 text-purple-600" />
                 <div>
                   <p className="text-sm text-medium-gray">Net Profit</p>
-                  <p className="text-2xl font-bold text-blue-600">
+                  <p className="text-2xl font-bold text-purple-600">
                     {formatCurrency(summary.total_services_amount - summary.total_commission - summary.total_expenses)}
                   </p>
                 </div>
@@ -885,10 +1010,10 @@ const DailyReports: React.FC = () => {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-purple-600" />
+                <Users className="h-5 w-5 text-indigo-600" />
                 <div>
                   <p className="text-sm text-medium-gray">Workers</p>
-                  <p className="text-2xl font-bold text-purple-600">{summary.worker_count}</p>
+                  <p className="text-2xl font-bold text-indigo-600">{summary.worker_count}</p>
                 </div>
               </div>
             </CardContent>
@@ -909,18 +1034,19 @@ const DailyReports: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="text-center p-4 bg-white rounded-lg shadow-sm">
                 <div className="text-3xl font-bold text-blue-600 mb-2">
-                  {formatCurrency(summary.total_services_amount + summary.total_inventory_sales)}
+                  {formatCurrency(summary.total_services_amount + summary.total_inventory_sales + summary.total_tips)}
                 </div>
                 <div className="text-sm text-gray-600">Total Daily Revenue</div>
                 <div className="text-xs text-gray-500 mt-1">
                   Services: {formatCurrency(summary.total_services_amount)} + 
-                  Inventory: {formatCurrency(summary.total_inventory_sales)}
+                  Inventory: {formatCurrency(summary.total_inventory_sales)} + 
+                  Tips: {formatCurrency(summary.total_tips)}
                 </div>
               </div>
               
               <div className="text-center p-4 bg-white rounded-lg shadow-sm">
                 <div className="text-3xl font-bold text-green-600 mb-2">
-                  {formatCurrency((summary.total_services_amount + summary.total_inventory_sales) - summary.total_commission - summary.total_expenses)}
+                  {formatCurrency((summary.total_services_amount + summary.total_inventory_sales + summary.total_tips) - summary.total_commission - summary.total_expenses)}
                 </div>
                 <div className="text-sm text-gray-600">Total Net Profit</div>
                 <div className="text-xs text-gray-500 mt-1">
@@ -930,8 +1056,8 @@ const DailyReports: React.FC = () => {
               
               <div className="text-center p-4 bg-white rounded-lg shadow-sm">
                 <div className="text-3xl font-bold text-purple-600 mb-2">
-                  {summary.total_services_amount + summary.total_inventory_sales > 0 
-                    ? Math.round(((summary.total_services_amount + summary.total_inventory_sales) - summary.total_commission - summary.total_expenses) / (summary.total_services_amount + summary.total_inventory_sales) * 100)
+                  {summary.total_services_amount + summary.total_inventory_sales + summary.total_tips > 0 
+                    ? Math.round(((summary.total_services_amount + summary.total_inventory_sales + summary.total_tips) - summary.total_commission - summary.total_expenses) / (summary.total_services_amount + summary.total_inventory_sales + summary.total_tips) * 100)
                     : 0}%
                 </div>
                 <div className="text-sm text-gray-600">Profit Margin</div>
@@ -1040,6 +1166,51 @@ const DailyReports: React.FC = () => {
         </Card>
       )}
 
+      {/* Tips Section */}
+      {summary && summary.tips.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Gift className="h-5 w-5 text-accent" />
+              Daily Tips
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
+                <span className="text-lg font-semibold text-green-700">Total Tips</span>
+                <span className="text-2xl font-bold text-green-700">{formatCurrency(summary.total_tips)}</span>
+              </div>
+              
+              <div className="grid gap-2">
+                {summary.tips.map((tip) => (
+                  <div key={tip.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
+                    <div>
+                      <span className="font-medium">{tip.customer_name}</span>
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        {tip.service_name}
+                      </Badge>
+                      <Badge variant="outline" className="ml-2 text-xs bg-blue-100 text-blue-800">
+                        Worker: {tip.worker_name || 'Unknown'}
+                      </Badge>
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        {tip.payment_method}
+                      </Badge>
+                      {tip.notes && (
+                        <div className="text-xs text-gray-500 mt-1">
+                          Note: {tip.notes}
+                        </div>
+                      )}
+                    </div>
+                    <span className="font-bold text-green-600">{formatCurrency(tip.tip_amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Detailed Report Table */}
       <Card>
         <CardHeader>
@@ -1099,9 +1270,20 @@ const DailyReports: React.FC = () => {
                           <TableCell>{service.customer_name}</TableCell>
                           <TableCell className="font-bold text-primary">{formatCurrency(service.amount)}</TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="gap-1">
-                              {getPaymentIcon(service.payment_type)} {service.payment_type.toUpperCase()}
-                            </Badge>
+                            {service.payment_type === 'multiple' ? (
+                              <div className="space-y-1">
+                                <Badge variant="outline" className="gap-1 bg-blue-100 text-blue-800">
+                                  🔄 Multiple Payments
+                                </Badge>
+                                <div className="text-xs text-gray-600">
+                                  Total: {formatCurrency(service.amount)}
+                                </div>
+                              </div>
+                            ) : (
+                              <Badge variant="outline" className="gap-1">
+                                {getPaymentIcon(service.payment_type)} {service.payment_type.toUpperCase()}
+                              </Badge>
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">

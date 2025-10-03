@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { ReceiptDialog } from "@/components/services/ReceiptDialog";
 import { InventoryAvailabilityCheck } from "@/components/services/InventoryAvailabilityCheck";
+import { MultiPaymentComponent, PaymentMethod } from "@/components/services/MultiPaymentComponent";
 import { updateWorkerEarnings } from "@/utils/workerEarnings";
 import { formatCurrency } from "@/lib/utils";
 import { extendedServiceValidation, ExtendedServiceFormData, serviceExpenseValidation, ServiceExpenseFormData } from "@/utils/validation";
@@ -150,6 +151,7 @@ export default function Services() {
 
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
   const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>([]);
+  const [servicePayments, setServicePayments] = useState<PaymentMethod[]>([]);
   const [allServiceExpenses, setAllServiceExpenses] = useState<ServiceExpense[]>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("services");
@@ -376,6 +378,11 @@ export default function Services() {
         setCustomers(updatedCustomers || []);
       }
 
+      // Calculate total payment amount from multiple payments
+      const totalPaymentAmount = servicePayments.length > 0 
+        ? servicePayments.reduce((sum, payment) => sum + payment.amount, 0)
+        : formData.payment_amount || formData.service_price;
+
       const serviceData = {
         customer_id: customerId,
         service_name: formData.service_name,
@@ -386,9 +393,9 @@ export default function Services() {
         date_time: formData.date_time,
         notes: formData.notes || null,
         commission_rate: formData.commission_rate ?? null,
-        payment_type: formData.payment_type,
+        payment_type: servicePayments.length > 0 ? 'multiple' : formData.payment_type,
         payment_reference: formData.payment_reference || null,
-        payment_amount: formData.payment_amount || formData.service_price,
+        payment_amount: totalPaymentAmount,
         payment_status: formData.status === 'completed' ? 'completed' : 'pending',
         payment_date: formData.status === 'completed' ? new Date().toISOString() : null,
         external_worker_payment: formData.external_worker_payment || 0,
@@ -445,6 +452,31 @@ export default function Services() {
           await saveServiceExpenses(editingService.id);
         }
 
+        // Update service payments
+        if (servicePayments.length > 0) {
+          // First, delete existing service payments
+          const { error: deletePaymentsError } = await supabase
+            .from("service_payments" as any)
+            .delete()
+            .eq("service_id", editingService.id);
+
+          if (deletePaymentsError) throw deletePaymentsError;
+
+          // Then insert new service payments
+          const servicePaymentsData = servicePayments.map(payment => ({
+            service_id: editingService.id,
+            payment_method: payment.method,
+            amount: payment.amount,
+            created_by: user.id,
+          }));
+
+          const { error: paymentsError } = await supabase
+            .from("service_payments" as any)
+            .insert(servicePaymentsData);
+
+          if (paymentsError) throw paymentsError;
+        }
+
         toast({ title: "Success", description: "Service updated successfully" });
       } else {
         const { data: newService, error } = await supabase
@@ -475,6 +507,22 @@ export default function Services() {
         // Add service expenses
         if (serviceExpenses.length > 0) {
           await saveServiceExpenses(newService.id);
+        }
+
+        // Add service payments
+        if (servicePayments.length > 0) {
+          const servicePaymentsData = servicePayments.map(payment => ({
+            service_id: newService.id,
+            payment_method: payment.method,
+            amount: payment.amount,
+            created_by: user.id,
+          }));
+
+          const { error: paymentsError } = await supabase
+            .from("service_payments" as any)
+            .insert(servicePaymentsData);
+
+          if (paymentsError) throw paymentsError;
         }
 
         toast({ title: "Success", description: "Service created successfully" });
@@ -630,6 +678,7 @@ export default function Services() {
     });
     setServiceProducts([]);
     setServiceExpenses([]);
+    setServicePayments([]);
     setIsNewCustomer(false);
     setSelectedTemplateId("");
     setTemplateSearchQuery("");
@@ -1518,24 +1567,37 @@ export default function Services() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-1">
-                        <Badge variant="outline" className="text-xs">
-                          {service.payment_type === 'cash' ? '💵 Cash' :
-                           service.payment_type === 'card' ? '💳 Card' :
-                           service.payment_type === 'mobile_money' ? '📱 Mobile Money' :
-                           service.payment_type === 'bank_transfer' ? '🏦 Bank Transfer' :
-                           service.payment_type === 'credit' ? '📋 Credit' :
-                           service.payment_type === 'other' ? '❓ Other' :
-                           '💵 Cash'}
-                        </Badge>
-                        {service.payment_reference && (
-                          <span className="text-xs text-gray-500 truncate" title={service.payment_reference}>
-                            {service.payment_reference}
-                          </span>
-                        )}
-                        {service.payment_amount && service.payment_amount !== service.service_price && (
-                          <span className="text-xs text-green-600 font-medium">
-                            Paid: {formatCurrency(service.payment_amount)}
-                          </span>
+                        {service.payment_type === 'multiple' ? (
+                          <div className="space-y-1">
+                            <Badge variant="outline" className="text-xs bg-blue-100 text-blue-800">
+                              🔄 Multiple Payments
+                            </Badge>
+                            <div className="text-xs text-gray-600">
+                              Total: {formatCurrency(service.payment_amount || service.service_price)}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <Badge variant="outline" className="text-xs">
+                              {service.payment_type === 'cash' ? '💵 Cash' :
+                               service.payment_type === 'card' ? '💳 Card' :
+                               service.payment_type === 'mobile_money' ? '📱 Mobile Money' :
+                               service.payment_type === 'bank_transfer' ? '🏦 Bank Transfer' :
+                               service.payment_type === 'credit' ? '📋 Credit' :
+                               service.payment_type === 'other' ? '❓ Other' :
+                               '💵 Cash'}
+                            </Badge>
+                            {service.payment_reference && (
+                              <span className="text-xs text-gray-500 truncate" title={service.payment_reference}>
+                                {service.payment_reference}
+                              </span>
+                            )}
+                            {service.payment_amount && service.payment_amount !== service.service_price && (
+                              <span className="text-xs text-green-600 font-medium">
+                                Paid: {formatCurrency(service.payment_amount)}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </TableCell>
@@ -1800,6 +1862,7 @@ export default function Services() {
               setIsDialogOpen(false);
               setServiceProducts([]);
               setServiceExpenses([]);
+              setServicePayments([]);
               setEditingService(null);
               resetForm();
             }}
@@ -1827,6 +1890,7 @@ export default function Services() {
                       setIsDialogOpen(false);
                       setServiceProducts([]);
                       setServiceExpenses([]);
+                      setServicePayments([]);
                       setEditingService(null);
                       resetForm();
                     }}
@@ -2184,53 +2248,22 @@ export default function Services() {
                   <h4 className="text-lg font-bold text-accent">Payment Information</h4>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="payment_type" className="text-dark-gray font-semibold">Payment Type *</Label>
-                    <Select
-                      value={formData.payment_type}
-                      onValueChange={(value) => handleInputChange('payment_type', value)}
-                      required
-                    >
-                      <SelectTrigger className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11">
-                        <SelectValue placeholder="Select payment method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cash">💵 Cash</SelectItem>
-                        <SelectItem value="card">💳 Card</SelectItem>
-                        <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
-                        <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
-                        <SelectItem value="credit">📋 Credit</SelectItem>
-                        <SelectItem value="other">❓ Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div className="grid gap-2">
-                    <Label htmlFor="payment_amount" className="text-dark-gray font-semibold">Amount Paid</Label>
-                    <Input
-                      id="payment_amount"
-                      type="number"
-                      step="0.01"
-                      value={formData.payment_amount}
-                      onChange={(e) => handleInputChange('payment_amount', parseFloat(e.target.value) || 0)}
-                      placeholder="0.00"
-                      className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
-                    />
-                    <p className="text-xs text-gray-500">Leave empty to use service price</p>
-                  </div>
-                  
-                  <div className="grid gap-2 md:col-span-2">
-                    <Label htmlFor="payment_reference" className="text-dark-gray font-semibold">Payment Reference</Label>
-                    <Input
-                      id="payment_reference"
-                      value={formData.payment_reference}
-                      onChange={(e) => handleInputChange('payment_reference', e.target.value)}
-                      placeholder="Transaction ID, receipt number, etc."
-                      className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
-                    />
-                    <p className="text-xs text-gray-500">Optional: Reference number for tracking payment</p>
-                  </div>
+                <MultiPaymentComponent
+                  payments={servicePayments}
+                  onPaymentsChange={setServicePayments}
+                  totalServicePrice={formData.service_price}
+                />
+                
+                <div className="grid gap-2 mt-4">
+                  <Label htmlFor="payment_reference" className="text-dark-gray font-semibold">Payment Reference</Label>
+                  <Input
+                    id="payment_reference"
+                    value={formData.payment_reference}
+                    onChange={(e) => handleInputChange('payment_reference', e.target.value)}
+                    placeholder="Transaction ID, receipt number, etc."
+                    className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                  />
+                  <p className="text-xs text-gray-500">Optional: Reference number for tracking payment</p>
                 </div>
               </div>
                 <div className="grid gap-2">
@@ -2603,6 +2636,7 @@ export default function Services() {
                 setIsDialogOpen(false);
                 setServiceProducts([]);
                 setServiceExpenses([]);
+                setServicePayments([]);
                 setEditingService(null);
                 resetForm();
                     }} 
