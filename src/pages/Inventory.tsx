@@ -1225,7 +1225,7 @@ export default function Inventory() {
   };
 
   const handleFinishUsage = async (usageId: string) => {
-    if (!confirm("Mark this item as finished? It will be removed from usage tracking and stock will be restored.")) return;
+    if (!confirm("Mark this item as finished? It will be permanently consumed and removed from stock.")) return;
 
     try {
       // Get the usage item details first
@@ -1248,27 +1248,17 @@ export default function Inventory() {
 
       if (finishError) throw finishError;
 
-      // Restore stock count
-      const { error: stockError } = await supabase
-        .from('inventory_items')
-        .update({
-          current_stock: usageItem.inventory_items.current_stock + usageItem.quantity_in_use,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', usageItem.item_id);
-
-      if (stockError) throw stockError;
-
-      // Create inventory transaction record for stock restoration
+      // Create inventory transaction record for consumption (stock_out)
       const { error: transactionError } = await supabase
         .from('inventory_transactions')
         .insert({
           item_id: usageItem.item_id,
-          transaction_type: 'stock_in',
+          transaction_type: 'stock_out',
           quantity: usageItem.quantity_in_use,
           unit_price: usageItem.inventory_items.unit_price,
           total_amount: usageItem.inventory_items.unit_price * usageItem.quantity_in_use,
-          reason: 'Restored from usage tracking',
+          reason: 'Item consumed - usage completed',
+          reference_number: 'USAGE-' + usageId,
           created_by: user?.id
         });
 
@@ -1276,7 +1266,7 @@ export default function Inventory() {
 
       toast({
         title: "Item Finished",
-        description: `${usageItem.quantity_in_use} ${usageItem.inventory_items.name} restored to stock`,
+        description: `${usageItem.quantity_in_use} ${usageItem.inventory_items.name} has been consumed`,
       });
 
       fetchData();
