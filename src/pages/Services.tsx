@@ -152,6 +152,7 @@ export default function Services() {
   const [serviceProducts, setServiceProducts] = useState<ServiceProduct[]>([]);
   const [serviceExpenses, setServiceExpenses] = useState<ServiceExpense[]>([]);
   const [servicePayments, setServicePayments] = useState<PaymentMethod[]>([]);
+  const [useMultiplePayments, setUseMultiplePayments] = useState(false);
   const [allServiceExpenses, setAllServiceExpenses] = useState<ServiceExpense[]>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("services");
@@ -607,7 +608,7 @@ export default function Services() {
     await handleSubmitInternal(formData, serviceProducts, serviceExpenses);
   };
 
-  const handleEdit = (service: Service) => {
+  const handleEdit = async (service: Service) => {
     setSelectedService(service);
     setFormData({
       customer_name: service.customers?.name || "",
@@ -621,10 +622,39 @@ export default function Services() {
       notes: service.notes || "",
       payment_type: service.payment_type || "cash",
       payment_reference: service.payment_reference || "",
+      payment_amount: service.payment_amount || service.service_price,
       external_worker_payment: service.external_worker_payment || 0,
       external_worker_name: service.external_worker_name || "",
       external_worker_phone: service.external_worker_phone || "",
     });
+
+    // Check if this service uses multiple payments
+    if (service.payment_type === 'multiple') {
+      setUseMultiplePayments(true);
+      // Fetch existing service payments
+      try {
+        const { data: existingPayments, error } = await supabase
+          .from('service_payments' as any)
+          .select('payment_method, amount')
+          .eq('service_id', service.id);
+
+        if (!error && existingPayments) {
+          const payments: PaymentMethod[] = existingPayments.map((payment, index) => ({
+            id: `${service.id}-${index}`,
+            method: payment.payment_method,
+            amount: payment.amount
+          }));
+          setServicePayments(payments);
+        }
+      } catch (error) {
+        console.error('Error fetching service payments:', error);
+        setServicePayments([]);
+      }
+    } else {
+      setUseMultiplePayments(false);
+      setServicePayments([]);
+    }
+
     setIsDialogOpen(true);
   };
 
@@ -679,6 +709,7 @@ export default function Services() {
     setServiceProducts([]);
     setServiceExpenses([]);
     setServicePayments([]);
+    setUseMultiplePayments(false);
     setIsNewCustomer(false);
     setSelectedTemplateId("");
     setTemplateSearchQuery("");
@@ -2248,11 +2279,89 @@ export default function Services() {
                   <h4 className="text-lg font-bold text-accent">Payment Information</h4>
                 </div>
                 
-                <MultiPaymentComponent
-                  payments={servicePayments}
-                  onPaymentsChange={setServicePayments}
-                  totalServicePrice={formData.service_price}
-                />
+                {/* Payment Mode Toggle */}
+                <div className="flex items-center gap-4 mb-4">
+                  <Label className="text-dark-gray font-semibold">Payment Mode:</Label>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={!useMultiplePayments ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setUseMultiplePayments(false);
+                        setServicePayments([]);
+                      }}
+                    >
+                      Single Payment
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={useMultiplePayments ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setUseMultiplePayments(true);
+                        // If switching to multiple payments and we have a single payment, convert it
+                        if (formData.payment_type && formData.payment_amount > 0) {
+                          setServicePayments([{
+                            id: Date.now().toString(),
+                            method: formData.payment_type,
+                            amount: formData.payment_amount
+                          }]);
+                        }
+                      }}
+                    >
+                      Multiple Payments
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Single Payment Method */}
+                {!useMultiplePayments && (
+                  <div className="space-y-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="payment_type" className="text-dark-gray font-semibold">Payment Method</Label>
+                      <Select
+                        value={formData.payment_type}
+                        onValueChange={(value) => handleInputChange('payment_type', value)}
+                      >
+                        <SelectTrigger className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11">
+                          <SelectValue placeholder="Select payment method" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">💵 Cash</SelectItem>
+                          <SelectItem value="card">💳 Card</SelectItem>
+                          <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                          <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                          <SelectItem value="credit">💳 Credit</SelectItem>
+                          <SelectItem value="other">❓ Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="grid gap-2">
+                      <Label htmlFor="payment_amount" className="text-dark-gray font-semibold">Payment Amount (UGX)</Label>
+                      <Input
+                        id="payment_amount"
+                        type="number"
+                        step="0.01"
+                        value={formData.payment_amount || formData.service_price}
+                        onChange={(e) => handleInputChange('payment_amount', parseFloat(e.target.value) || 0)}
+                        placeholder="Enter payment amount"
+                        className="border-2 border-accent/20 focus:border-accent focus:ring-accent h-11"
+                      />
+                      <p className="text-xs text-gray-500">Service price: {formatCurrency(formData.service_price)}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Multiple Payment Methods */}
+                {useMultiplePayments && (
+                  <MultiPaymentComponent
+                    payments={servicePayments}
+                    onPaymentsChange={setServicePayments}
+                    totalServicePrice={formData.service_price}
+                  />
+                )}
                 
                 <div className="grid gap-2 mt-4">
                   <Label htmlFor="payment_reference" className="text-dark-gray font-semibold">Payment Reference</Label>

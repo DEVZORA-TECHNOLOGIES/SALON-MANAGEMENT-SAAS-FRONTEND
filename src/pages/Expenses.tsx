@@ -97,7 +97,6 @@ export default function Expenses() {
       const { data, error } = await supabase
         .from("expenses")
         .select("*")
-        .eq("created_by", user.id)
         .order("expense_date", { ascending: false });
 
       if (error) throw error;

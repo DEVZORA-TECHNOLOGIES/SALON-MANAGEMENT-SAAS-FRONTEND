@@ -630,6 +630,115 @@ const DailyReports: React.FC = () => {
           </Button>
         </div>
 
+        {/* Mobile Sticky Description Card */}
+        <div className="sticky top-2 z-10">
+          <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 shadow-lg">
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <BarChart3 className="h-5 w-5 text-blue-600" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-base font-bold text-blue-900 mb-2">
+                    📊 {format(selectedDate, "MMM dd, yyyy")} Overview
+                  </h3>
+                  <div className="space-y-2 text-xs">
+                    <div>
+                      <span className="font-semibold text-blue-800">Revenue Sources:</span>
+                      <span className="text-blue-700 ml-1">Services, Inventory Sales, Tips</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-blue-800">Payment Methods:</span>
+                      <span className="text-blue-700 ml-1">Cash, Card, Mobile Money, Bank Transfer</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold text-blue-800">Key Metrics:</span>
+                      <span className="text-blue-700 ml-1">Net Profit, Commission, External Workers</span>
+                    </div>
+                  </div>
+                  {summary && (
+                    <div className="mt-3 space-y-2">
+                      {/* Revenue Sources */}
+                      <div className="p-2 bg-white/50 rounded border border-blue-200">
+                        <h5 className="text-xs font-semibold text-blue-800 mb-1">💰 Revenue Sources</h5>
+                        <div className="grid grid-cols-2 gap-2 text-center">
+                          <div>
+                            <p className="text-xs text-blue-600 font-medium">Total Revenue</p>
+                            <p className="text-sm font-bold text-green-600">
+                              {formatCurrency(summary.total_services_amount + summary.total_inventory_sales + summary.total_tips)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-blue-600 font-medium">Services</p>
+                            <p className="text-sm font-bold text-blue-600">
+                              {formatCurrency(summary.total_services_amount)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-blue-600 font-medium">Inventory</p>
+                            <p className="text-sm font-bold text-purple-600">
+                              {formatCurrency(summary.total_inventory_sales)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-blue-600 font-medium">Tips</p>
+                            <p className="text-sm font-bold text-orange-600">
+                              {formatCurrency(summary.total_tips)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Payment Methods */}
+                      <div className="p-2 bg-white/50 rounded border border-blue-200">
+                        <h5 className="text-xs font-semibold text-blue-800 mb-1">💳 Payment Methods</h5>
+                        <div className="grid grid-cols-3 gap-1 text-center">
+                          <div>
+                            <p className="text-xs text-gray-600">💵 Cash</p>
+                            <p className="text-xs font-bold text-green-600">
+                              {formatCurrency(summary.payment_breakdown.cash + summary.inventory_payment_breakdown.cash + summary.tips_payment_breakdown.cash)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-600">💳 Card</p>
+                            <p className="text-xs font-bold text-blue-600">
+                              {formatCurrency(summary.payment_breakdown.card + summary.inventory_payment_breakdown.card + summary.tips_payment_breakdown.card)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-600">📱 Mobile</p>
+                            <p className="text-xs font-bold text-purple-600">
+                              {formatCurrency(summary.payment_breakdown.mobile_money + summary.inventory_payment_breakdown.mobile_money + summary.tips_payment_breakdown.mobile_money)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-600">🏦 Bank</p>
+                            <p className="text-xs font-bold text-indigo-600">
+                              {formatCurrency(summary.payment_breakdown.bank_transfer + summary.inventory_payment_breakdown.bank_transfer + summary.tips_payment_breakdown.bank_transfer)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-600">💳 Credit</p>
+                            <p className="text-xs font-bold text-orange-600">
+                              {formatCurrency(summary.payment_breakdown.credit + summary.inventory_payment_breakdown.credit + summary.tips_payment_breakdown.credit)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-600">❓ Other</p>
+                            <p className="text-xs font-bold text-gray-600">
+                              {formatCurrency(summary.payment_breakdown.other + summary.inventory_payment_breakdown.other + summary.tips_payment_breakdown.other)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
         {/* Mobile Filters */}
         <Card>
           <CardHeader className="pb-3">
@@ -851,6 +960,137 @@ const DailyReports: React.FC = () => {
             Export CSV
           </Button>
         </div>
+      </div>
+
+      {/* Sticky Description Card */}
+      <div className="sticky top-4 z-10">
+        <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-blue-100 rounded-lg">
+                <BarChart3 className="h-6 w-6 text-blue-600" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-bold text-blue-900 mb-2">
+                  📊 Daily Report Overview - {format(selectedDate, "EEEE, MMMM dd, yyyy")}
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                  <div className="space-y-2">
+                    <h4 className="font-semibold text-blue-800 flex items-center gap-2">
+                      <DollarSign className="h-4 w-4" />
+                      Revenue Sources
+                    </h4>
+                    <ul className="space-y-1 text-blue-700">
+                      <li>• <strong>Services:</strong> Completed salon services</li>
+                      <li>• <strong>Inventory Sales:</strong> Product sales</li>
+                      <li>• <strong>Tips:</strong> Customer tips to workers</li>
+                    </ul>
+                  </div>
+                  <div className="space-y-2">
+                    <h4 className="font-semibold text-blue-800 flex items-center gap-2">
+                      <CreditCard className="h-4 w-4" />
+                      Payment Methods
+                    </h4>
+                    <ul className="space-y-1 text-blue-700">
+                      <li>• <strong>Cash:</strong> Physical cash payments</li>
+                      <li>• <strong>Card:</strong> Credit/debit card payments</li>
+                      <li>• <strong>Mobile Money:</strong> Digital wallet payments</li>
+                      <li>• <strong>Bank Transfer:</strong> Direct bank transfers</li>
+                    </ul>
+                  </div>
+                  <div className="space-y-2">
+                    <h4 className="font-semibold text-blue-800 flex items-center gap-2">
+                      <TrendingUp className="h-4 w-4" />
+                      Key Metrics
+                    </h4>
+                    <ul className="space-y-1 text-blue-700">
+                      <li>• <strong>Net Profit:</strong> Revenue - Expenses</li>
+                      <li>• <strong>Commission:</strong> Worker earnings</li>
+                      <li>• <strong>External Workers:</strong> Third-party payments</li>
+                    </ul>
+                  </div>
+                </div>
+                {summary && (
+                  <div className="mt-4 space-y-3">
+                    {/* Revenue Sources */}
+                    <div className="p-3 bg-white/50 rounded-lg border border-blue-200">
+                      <h5 className="text-sm font-semibold text-blue-800 mb-2">💰 Revenue Sources</h5>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                        <div>
+                          <p className="text-xs text-blue-600 font-medium">Total Revenue</p>
+                          <p className="text-lg font-bold text-green-600">
+                            {formatCurrency(summary.total_services_amount + summary.total_inventory_sales + summary.total_tips)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-blue-600 font-medium">Services</p>
+                          <p className="text-lg font-bold text-blue-600">
+                            {formatCurrency(summary.total_services_amount)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-blue-600 font-medium">Inventory</p>
+                          <p className="text-lg font-bold text-purple-600">
+                            {formatCurrency(summary.total_inventory_sales)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-blue-600 font-medium">Tips</p>
+                          <p className="text-lg font-bold text-orange-600">
+                            {formatCurrency(summary.total_tips)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Payment Method Breakdown */}
+                    <div className="p-3 bg-white/50 rounded-lg border border-blue-200">
+                      <h5 className="text-sm font-semibold text-blue-800 mb-2">💳 Payment Methods Today</h5>
+                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">💵 Cash</p>
+                          <p className="text-sm font-bold text-green-600">
+                            {formatCurrency(summary.payment_breakdown.cash + summary.inventory_payment_breakdown.cash + summary.tips_payment_breakdown.cash)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">💳 Card</p>
+                          <p className="text-sm font-bold text-blue-600">
+                            {formatCurrency(summary.payment_breakdown.card + summary.inventory_payment_breakdown.card + summary.tips_payment_breakdown.card)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">📱 Mobile Money</p>
+                          <p className="text-sm font-bold text-purple-600">
+                            {formatCurrency(summary.payment_breakdown.mobile_money + summary.inventory_payment_breakdown.mobile_money + summary.tips_payment_breakdown.mobile_money)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">🏦 Bank Transfer</p>
+                          <p className="text-sm font-bold text-indigo-600">
+                            {formatCurrency(summary.payment_breakdown.bank_transfer + summary.inventory_payment_breakdown.bank_transfer + summary.tips_payment_breakdown.bank_transfer)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">💳 Credit</p>
+                          <p className="text-sm font-bold text-orange-600">
+                            {formatCurrency(summary.payment_breakdown.credit + summary.inventory_payment_breakdown.credit + summary.tips_payment_breakdown.credit)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 font-medium">❓ Other</p>
+                          <p className="text-sm font-bold text-gray-600">
+                            {formatCurrency(summary.payment_breakdown.other + summary.inventory_payment_breakdown.other + summary.tips_payment_breakdown.other)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Date Selection and Filters */}
