@@ -125,10 +125,13 @@ const DailyReports: React.FC = () => {
 
     setLoading(true);
     try {
-      const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
+      // Create date boundaries in local timezone to ensure exact midnight transition
+      const year = date.getFullYear();
+      const month = date.getMonth();
+      const day = date.getDate();
+      
+      const startOfDay = new Date(year, month, day, 0, 0, 0, 0);
+      const endOfDay = new Date(year, month, day, 23, 59, 59, 999);
 
       // Fetch services for the selected date
       const { data: services, error } = await supabase
@@ -295,7 +298,8 @@ const DailyReports: React.FC = () => {
         // Don't fail the whole report for inventory sales error
       }
 
-      // Fetch tips for the selected date
+      // Fetch tips for the selected date - use local timezone date string
+      const selectedDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const { data: tips, error: tipsError } = await supabase
         .from('tips' as any)
         .select(`
@@ -308,9 +312,24 @@ const DailyReports: React.FC = () => {
           notes,
           workers(name)
         `)
-        .gte('tip_date', startOfDay.toISOString().split('T')[0])
-        .lte('tip_date', endOfDay.toISOString().split('T')[0])
+        .eq('tip_date', selectedDateStr)
         .order('created_at');
+
+      // Debug: Log the date boundaries and tips query details
+      console.log('Daily report date boundaries:', {
+        selectedDate: selectedDateStr,
+        startOfDay: startOfDay.toISOString(),
+        endOfDay: endOfDay.toISOString(),
+        startOfDayLocal: startOfDay.toString(),
+        endOfDayLocal: endOfDay.toString(),
+        tipsCount: tips?.length || 0,
+        tips: tips?.map(tip => ({
+          id: tip.id,
+          tip_date: tip.tip_date,
+          tip_amount: tip.tip_amount,
+          customer_name: tip.customer_name
+        })) || []
+      });
 
       if (tipsError) {
         console.error('Error fetching tips:', tipsError);
@@ -731,6 +750,26 @@ const DailyReports: React.FC = () => {
                           </div>
                         </div>
                       </div>
+
+                      {/* Closing Cash Amount */}
+                      <div className="p-2 bg-green-50 rounded border border-green-200">
+                        <h5 className="text-xs font-semibold text-green-800 mb-1 flex items-center gap-1">
+                          <Banknote className="h-3 w-3" />
+                          💰 Closing Cash Amount
+                        </h5>
+                        <div className="text-center">
+                          <p className="text-xs text-green-600 font-medium mb-1">Physical Cash Only</p>
+                          <p className="text-lg font-bold text-green-700">
+                            {formatCurrency(
+                              summary.payment_breakdown.cash + 
+                              summary.inventory_payment_breakdown.cash
+                            )}
+                          </p>
+                          <p className="text-xs text-green-600 mt-1">
+                            Services + Inventory (No Tips)
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1083,6 +1122,26 @@ const DailyReports: React.FC = () => {
                             {formatCurrency(summary.payment_breakdown.other + summary.inventory_payment_breakdown.other + summary.tips_payment_breakdown.other)}
                           </p>
                         </div>
+                      </div>
+                    </div>
+
+                    {/* Closing Cash Amount */}
+                    <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                      <h5 className="text-sm font-semibold text-green-800 mb-2 flex items-center gap-2">
+                        <Banknote className="h-4 w-4" />
+                        💰 Closing Cash Amount (Physical Cash Only)
+                      </h5>
+                      <div className="text-center">
+                        <p className="text-xs text-green-600 font-medium mb-1">Cash from Services + Inventory Sales</p>
+                        <p className="text-2xl font-bold text-green-700">
+                          {formatCurrency(
+                            summary.payment_breakdown.cash + 
+                            summary.inventory_payment_breakdown.cash
+                          )}
+                        </p>
+                        <p className="text-xs text-green-600 mt-1">
+                          Excludes: Card, Mobile Money, Bank Transfer, Credit, Tips
+                        </p>
                       </div>
                     </div>
                   </div>

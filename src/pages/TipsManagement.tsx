@@ -305,7 +305,7 @@ const TipsManagement: React.FC = () => {
     fetchTips(selectedDate);
     fetchRecentServices();
     fetchWorkers();
-  }, [selectedDate, user, fetchTips, fetchRecentServices, fetchWorkers]);
+  }, [selectedDate, user]);
 
   // Filter tips based on selected filters
   const filteredTips = tips.filter(tip => {
