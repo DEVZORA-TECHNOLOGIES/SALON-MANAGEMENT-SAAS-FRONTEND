@@ -31,6 +31,8 @@ interface DailyReportData {
     commission_amount: number;
     customer_name: string;
     time: string;
+    external_worker_name?: string | null;
+    external_worker_phone?: string | null;
   }>;
   total_amount: number;
   total_commission: number;
@@ -331,6 +333,7 @@ const DailyReports: React.FC = () => {
         })) || []
       });
 
+
       if (tipsError) {
         console.error('Error fetching tips:', tipsError);
         // Don't fail the whole report for tips error
@@ -403,9 +406,9 @@ const DailyReports: React.FC = () => {
       // Process regular services
       console.log('Processing services for daily report:', services?.length || 0, 'services');
       services?.forEach(service => {
-        // Prioritize external worker name, then regular worker name, then 'Unknown Worker'
-        const workerId = service.external_worker_name || service.workers?.name || 'Unknown Worker';
-        const workerName = service.external_worker_name || service.workers?.name || 'Unknown Worker';
+        // Always use the main staff member for grouping, external workers are just helpers
+        const workerId = service.workers?.name || 'Unknown Worker';
+        const workerName = service.workers?.name || 'Unknown Worker';
         const isExternalWorker = !!service.external_worker_name;
         
         // Calculate commission based on net amount for external services
@@ -460,7 +463,7 @@ const DailyReports: React.FC = () => {
           workerMap.set(workerId, {
             worker_id: workerId,
             worker_name: workerName,
-            is_external: isExternalWorker,
+            is_external: false, // Main staff member is never external
             services: [],
             total_amount: 0,
             total_commission: 0,
@@ -493,7 +496,10 @@ const DailyReports: React.FC = () => {
             hour: '2-digit', 
             minute: '2-digit',
             hour12: true 
-          })
+          }),
+          // Add external worker info for display purposes
+          external_worker_name: service.external_worker_name || null,
+          external_worker_phone: service.external_worker_phone || null
         });
 
         workerData.total_amount += service.service_price;
@@ -551,6 +557,56 @@ const DailyReports: React.FC = () => {
         })) || [],
       });
 
+      // Debug: Log cash breakdown details to identify the extra 10k
+      console.log('Cash breakdown analysis:', {
+        servicesCash: paymentBreakdown.cash,
+        inventoryCash: inventoryPaymentBreakdown.cash,
+        tipsCash: tipsPaymentBreakdown.cash,
+        totalCashInClosing: paymentBreakdown.cash + inventoryPaymentBreakdown.cash,
+        totalCashInPaymentMethods: paymentBreakdown.cash + inventoryPaymentBreakdown.cash + tipsPaymentBreakdown.cash,
+        commissions: totalCommission,
+        externalPayments: totalExternalWorkerPayments,
+        expenses: totalExpenses,
+        closingCashCalculation: (paymentBreakdown.cash + inventoryPaymentBreakdown.cash) - totalCommission - totalExternalWorkerPayments - totalExpenses,
+        servicesCount: services?.length || 0,
+        inventorySalesCount: inventorySales?.length || 0,
+        tipsCount: tips?.length || 0,
+        totalServicesAmount: totalServicesAmount,
+        totalInventorySales: totalInventorySales,
+        totalTips: totalTips
+      });
+
+      // Debug: Log individual services to see if any have unexpected cash amounts
+      console.log('Services cash breakdown:', services?.map(service => ({
+        id: service.id,
+        service_name: service.service_name,
+        service_price: service.service_price,
+        payment_type: service.payment_type,
+        payment_amount: service.payment_amount
+      })) || []);
+
+      // Debug: Log individual tips to see if any have unexpected cash amounts
+      console.log('Tips cash breakdown:', tips?.map(tip => ({
+        id: tip.id,
+        customer_name: tip.customer_name,
+        tip_amount: tip.tip_amount,
+        payment_method: tip.payment_method
+      })) || []);
+
+      // Debug: Log commission breakdown by worker to verify all commission is captured
+      console.log('Commission breakdown by worker:', reportDataArray.map(worker => ({
+        worker_name: worker.worker_name,
+        is_external: worker.is_external,
+        total_commission: worker.total_commission,
+        services_count: worker.services.length,
+        services: worker.services.map(service => ({
+          service_name: service.service_name,
+          amount: service.amount,
+          commission_rate: service.commission_rate,
+          commission_amount: service.commission_amount
+        }))
+      })));
+
     } catch (error) {
       console.error('Error fetching daily report:', error);
       toast({
@@ -602,7 +658,7 @@ const DailyReports: React.FC = () => {
     const csvData = [];
     
     // Add header
-    csvData.push(['Worker', 'Service', 'Customer', 'Amount', 'Payment Type', 'Commission Rate', 'Commission Amount', 'Time']);
+    csvData.push(['Worker', 'Service', 'Customer', 'Amount', 'Payment Type', 'Commission Rate', 'Commission Amount', 'External Worker', 'Time']);
     
     // Add data rows
     filteredData.forEach(worker => {
@@ -615,6 +671,7 @@ const DailyReports: React.FC = () => {
           service.payment_type,
           `${service.commission_rate}%`,
           service.commission_amount.toString(),
+          service.external_worker_name || '',
           service.time
         ]);
       });
@@ -761,12 +818,18 @@ const DailyReports: React.FC = () => {
                           <p className="text-xs text-green-600 font-medium mb-1">Physical Cash Only</p>
                           <p className="text-lg font-bold text-green-700">
                             {formatCurrency(
-                              summary.payment_breakdown.cash + 
-                              summary.inventory_payment_breakdown.cash
+                              (summary.payment_breakdown.cash + 
+                              summary.inventory_payment_breakdown.cash) - 
+                              summary.total_commission - 
+                              summary.total_external_worker_payments - 
+                              summary.total_expenses
                             )}
                           </p>
                           <p className="text-xs text-green-600 mt-1">
-                            Services + Inventory (No Tips)
+                            Net Cash After All Payments
+                          </p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            Excludes: Commissions, External Workers, Expenses, Tips, Virtual Payments
                           </p>
                         </div>
                       </div>
@@ -962,6 +1025,11 @@ const DailyReports: React.FC = () => {
                             <div>
                               <h4 className="font-medium text-sm">{service.service_name}</h4>
                               <p className="text-xs text-gray-500">{service.customer_name}</p>
+                              {service.external_worker_name && (
+                                <p className="text-xs text-blue-600 font-medium">
+                                  👥 External: {service.external_worker_name}
+                                </p>
+                              )}
                             </div>
                             <Badge variant="outline" className="text-xs">
                               {service.payment_type}
@@ -1132,15 +1200,21 @@ const DailyReports: React.FC = () => {
                         💰 Closing Cash Amount (Physical Cash Only)
                       </h5>
                       <div className="text-center">
-                        <p className="text-xs text-green-600 font-medium mb-1">Cash from Services + Inventory Sales</p>
+                        <p className="text-xs text-green-600 font-medium mb-1">Net Cash After All Deductions</p>
                         <p className="text-2xl font-bold text-green-700">
                           {formatCurrency(
-                            summary.payment_breakdown.cash + 
-                            summary.inventory_payment_breakdown.cash
+                            (summary.payment_breakdown.cash + 
+                            summary.inventory_payment_breakdown.cash) - 
+                            summary.total_commission - 
+                            summary.total_external_worker_payments - 
+                            summary.total_expenses
                           )}
                         </p>
                         <p className="text-xs text-green-600 mt-1">
-                          Excludes: Card, Mobile Money, Bank Transfer, Credit, Tips
+                          Net Cash After All Deductions
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Excludes: Commissions, External Workers, Expenses, Tips, Virtual Payments
                         </p>
                       </div>
                     </div>
@@ -1565,7 +1639,16 @@ const DailyReports: React.FC = () => {
                     <TableBody>
                       {worker.services.map((service) => (
                         <TableRow key={service.id}>
-                          <TableCell className="font-medium">{service.service_name}</TableCell>
+                          <TableCell className="font-medium">
+                            <div>
+                              <div>{service.service_name}</div>
+                              {service.external_worker_name && (
+                                <div className="text-xs text-blue-600 font-medium">
+                                  👥 External: {service.external_worker_name}
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell>{service.customer_name}</TableCell>
                           <TableCell className="font-bold text-primary">{formatCurrency(service.amount)}</TableCell>
                           <TableCell>
