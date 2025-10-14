@@ -562,12 +562,13 @@ const DailyReports: React.FC = () => {
         servicesCash: paymentBreakdown.cash,
         inventoryCash: inventoryPaymentBreakdown.cash,
         tipsCash: tipsPaymentBreakdown.cash,
+        totalTips: totalTips,
         totalCashInClosing: paymentBreakdown.cash + inventoryPaymentBreakdown.cash,
         totalCashInPaymentMethods: paymentBreakdown.cash + inventoryPaymentBreakdown.cash + tipsPaymentBreakdown.cash,
         commissions: totalCommission,
         externalPayments: totalExternalWorkerPayments,
         expenses: totalExpenses,
-        closingCashCalculation: (paymentBreakdown.cash + inventoryPaymentBreakdown.cash) - totalCommission - totalExternalWorkerPayments - totalExpenses,
+        closingCashCalculation: (paymentBreakdown.cash + inventoryPaymentBreakdown.cash - totalTips) - totalCommission - totalExternalWorkerPayments - totalExpenses,
         servicesCount: services?.length || 0,
         inventorySalesCount: inventorySales?.length || 0,
         tipsCount: tips?.length || 0,
@@ -1204,7 +1205,8 @@ const DailyReports: React.FC = () => {
                         <p className="text-2xl font-bold text-green-700">
                           {formatCurrency(
                             (summary.payment_breakdown.cash + 
-                            summary.inventory_payment_breakdown.cash) - 
+                            summary.inventory_payment_breakdown.cash - 
+                            summary.total_tips) - 
                             summary.total_commission - 
                             summary.total_external_worker_payments - 
                             summary.total_expenses

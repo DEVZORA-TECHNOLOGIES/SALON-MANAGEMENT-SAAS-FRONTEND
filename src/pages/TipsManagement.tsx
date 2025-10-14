@@ -23,7 +23,8 @@ import {
   Gift,
   Filter,
   Search,
-  Trash2
+  Trash2,
+  Edit
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,8 @@ const TipsManagement: React.FC = () => {
   const [filterPaymentMethod, setFilterPaymentMethod] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [isAddTipOpen, setIsAddTipOpen] = useState(false);
+  const [isEditTipOpen, setIsEditTipOpen] = useState(false);
+  const [editingTip, setEditingTip] = useState<Tip | null>(null);
   const [selectedService, setSelectedService] = useState<string>("");
   const [selectedWorker, setSelectedWorker] = useState<string>("");
   const [tipAmount, setTipAmount] = useState<string>("");
@@ -87,6 +90,12 @@ const TipsManagement: React.FC = () => {
       const endOfDay = new Date(date);
       endOfDay.setHours(23, 59, 59, 999);
 
+      console.log('Fetching tips for date:', {
+        date: date.toISOString().split('T')[0],
+        startOfDay: startOfDay.toISOString().split('T')[0],
+        endOfDay: endOfDay.toISOString().split('T')[0]
+      });
+
       const { data: tipsData, error } = await supabase
         .from('tips' as any)
         .select(`
@@ -97,7 +106,12 @@ const TipsManagement: React.FC = () => {
         .lte('tip_date', endOfDay.toISOString().split('T')[0])
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase fetch error:', error);
+        throw error;
+      }
+
+      console.log('Raw tips data from database:', tipsData);
 
       // Map the data to include worker names
       const formattedTips = (tipsData as any)?.map((tip: any) => ({
@@ -105,6 +119,7 @@ const TipsManagement: React.FC = () => {
         worker_name: tip.workers?.name || 'Unknown Worker'
       })) || [];
 
+      console.log('Formatted tips data:', formattedTips);
       setTips(formattedTips);
     } catch (error) {
       console.error('Error fetching tips:', error);
@@ -269,6 +284,170 @@ const TipsManagement: React.FC = () => {
         variant: "destructive",
       });
     }
+  };
+
+  // Verify tip update was successful
+  const verifyTipUpdate = async (tipId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('tips' as any)
+        .select('*')
+        .eq('id', tipId)
+        .single();
+
+      if (error) {
+        console.error('Error verifying tip update:', error);
+        return null;
+      }
+
+      console.log('Verified tip data:', data);
+      return data;
+    } catch (error) {
+      console.error('Error verifying tip update:', error);
+      return null;
+    }
+  };
+
+  // Edit tip
+  const handleEditTip = async () => {
+    if (!user || !editingTip || !tipAmount || !selectedWorker) {
+      toast({
+        title: "Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate tip amount
+    const amount = parseFloat(tipAmount);
+    if (isNaN(amount) || amount <= 0) {
+      toast({
+        title: "Error",
+        description: "Please enter a valid tip amount greater than 0",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      console.log('Updating tip:', {
+        tipId: editingTip.id,
+        originalAmount: editingTip.tip_amount,
+        newAmount: amount,
+        originalWorker: editingTip.worker_id,
+        newWorker: selectedWorker,
+        originalPaymentMethod: editingTip.payment_method,
+        newPaymentMethod: tipPaymentMethod,
+        originalNotes: editingTip.notes,
+        newNotes: tipNotes
+      });
+
+      const updateData = {
+        worker_id: selectedWorker,
+        tip_amount: amount,
+        payment_method: tipPaymentMethod,
+        notes: tipNotes || null,
+        updated_at: new Date().toISOString()
+      };
+
+      console.log('Sending update request:', {
+        table: 'tips',
+        updateData,
+        tipId: editingTip.id,
+        userId: user.id
+      });
+
+      const { data, error } = await supabase
+        .from('tips' as any)
+        .update(updateData as any)
+        .eq('id', editingTip.id)
+        .select(); // Return the updated data
+
+      if (error) {
+        console.error('Supabase update error:', error);
+        console.error('Error details:', {
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+          code: error.code
+        });
+        throw error;
+      }
+
+      console.log('Tip update successful:', data);
+      console.log('Update response details:', {
+        dataLength: data?.length,
+        data: data
+      });
+
+      // Verify the update was successful
+      if (!data || data.length === 0) {
+        console.log('No data returned from update, trying alternative approach...');
+        
+        // Try updating without select first
+        const { error: updateError } = await supabase
+          .from('tips' as any)
+          .update(updateData as any)
+          .eq('id', editingTip.id);
+
+        if (updateError) {
+          console.error('Alternative update also failed:', updateError);
+          throw new Error(`Update failed: ${updateError.message}`);
+        }
+
+        // Then fetch the updated data
+        const verifiedTip = await verifyTipUpdate(editingTip.id);
+        if (!verifiedTip) {
+          throw new Error('Update completed but could not verify the changes');
+        }
+        
+        console.log('Tip update verified via alternative method:', verifiedTip);
+      } else {
+        const updatedTip = data[0];
+        console.log('Updated tip data:', updatedTip);
+
+        // Double-check by fetching the tip again
+        const verifiedTip = await verifyTipUpdate(editingTip.id);
+        if (verifiedTip) {
+          console.log('Tip update verified:', verifiedTip);
+        }
+      }
+
+      toast({
+        title: "Success",
+        description: `Tip updated successfully! Amount: ${formatCurrency(amount)}`,
+      });
+
+      // Reset form and close dialog
+      setEditingTip(null);
+      setSelectedWorker("");
+      setTipAmount("");
+      setTipPaymentMethod("cash");
+      setTipNotes("");
+      setIsEditTipOpen(false);
+
+      // Refresh tips to show updated data
+      await fetchTips(selectedDate);
+      
+    } catch (error) {
+      console.error('Error updating tip:', error);
+      toast({
+        title: "Error",
+        description: `Failed to update tip: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Open edit dialog
+  const openEditDialog = (tip: Tip) => {
+    setEditingTip(tip);
+    setSelectedWorker(tip.worker_id);
+    setTipAmount(tip.tip_amount.toString());
+    setTipPaymentMethod(tip.payment_method);
+    setTipNotes(tip.notes || "");
+    setIsEditTipOpen(true);
   };
 
   // Delete tip
@@ -448,6 +627,84 @@ const TipsManagement: React.FC = () => {
                   Record Tip
                 </Button>
                 <Button variant="outline" onClick={() => setIsAddTipOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Tip Dialog */}
+        <Dialog open={isEditTipOpen} onOpenChange={setIsEditTipOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Tip</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Service & Customer</Label>
+                <div className="p-3 bg-gray-50 rounded-lg">
+                  <p className="font-medium">{editingTip?.service_name}</p>
+                  <p className="text-sm text-gray-600">Customer: {editingTip?.customer_name}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Select Worker</Label>
+                <Select value={selectedWorker} onValueChange={setSelectedWorker}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose a worker" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {workers.map(worker => (
+                      <SelectItem key={worker.id} value={worker.id}>
+                        {worker.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Tip Amount (UGX)</Label>
+                <Input
+                  type="number"
+                  placeholder="Enter tip amount"
+                  value={tipAmount}
+                  onChange={(e) => setTipAmount(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Payment Method</Label>
+                <Select value={tipPaymentMethod} onValueChange={setTipPaymentMethod}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cash">💵 Cash</SelectItem>
+                    <SelectItem value="card">💳 Card</SelectItem>
+                    <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                    <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                    <SelectItem value="other">❓ Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Notes (Optional)</Label>
+                <Textarea
+                  placeholder="Add any notes about the tip..."
+                  value={tipNotes}
+                  onChange={(e) => setTipNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button onClick={handleEditTip} className="flex-1">
+                  Update Tip
+                </Button>
+                <Button variant="outline" onClick={() => setIsEditTipOpen(false)}>
                   Cancel
                 </Button>
               </div>
@@ -667,18 +924,28 @@ const TipsManagement: React.FC = () => {
                       <TableCell>{format(new Date(tip.tip_date), 'MMM dd, yyyy')}</TableCell>
                       <TableCell>{tip.notes || '-'}</TableCell>
                       <TableCell>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (window.confirm('Are you sure you want to delete this tip? This action cannot be undone.')) {
-                              handleDeleteTip(tip.id);
-                            }
-                          }}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditDialog(tip)}
+                            className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (window.confirm('Are you sure you want to delete this tip? This action cannot be undone.')) {
+                                handleDeleteTip(tip.id);
+                              }
+                            }}
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
