@@ -137,7 +137,7 @@ const DailyReports: React.FC = () => {
 
       // Fetch services for the selected date
       const { data: services, error } = await supabase
-        .from('services')
+        .from('services' as any)
         .select(`
           id,
           service_name,
@@ -191,7 +191,23 @@ const DailyReports: React.FC = () => {
           price: s.service_price,
           worker: s.workers?.name || 'No worker',
           externalWorker: s.external_worker_name || 'No external worker',
+          externalWorkerPayment: s.external_worker_payment || 0,
+          externalWorkerPhone: s.external_worker_phone || 'No phone',
           dateTime: s.date_time
+        }))
+      });
+
+      // Debug: Check specifically for external worker data
+      const servicesWithExternalWorkers = services?.filter(s => s.external_worker_name);
+      console.log('Services with external workers:', {
+        count: servicesWithExternalWorkers?.length || 0,
+        services: servicesWithExternalWorkers?.map(s => ({
+          id: s.id,
+          serviceName: s.service_name,
+          mainWorker: s.workers?.name,
+          externalWorkerName: s.external_worker_name,
+          externalWorkerPayment: s.external_worker_payment,
+          externalWorkerPhone: s.external_worker_phone
         }))
       });
 
@@ -276,7 +292,7 @@ const DailyReports: React.FC = () => {
 
       // Fetch expenses for the selected date
       const { data: expenses, error: expensesError } = await supabase
-        .from('expenses')
+        .from('expenses' as any)
         .select('id, name, amount, category, created_at')
         .gte('created_at', startOfDay.toISOString())
         .lte('created_at', endOfDay.toISOString());
@@ -288,7 +304,7 @@ const DailyReports: React.FC = () => {
 
       // Fetch inventory sales for the selected date
       const { data: inventorySales, error: inventorySalesError } = await supabase
-        .from('sales_transactions')
+        .from('sales_transactions' as any)
         .select('id, customer_name, total_amount, payment_method, items_count, created_at')
         .gte('created_at', startOfDay.toISOString())
         .lte('created_at', endOfDay.toISOString())
@@ -411,15 +427,24 @@ const DailyReports: React.FC = () => {
         const workerName = service.workers?.name || 'Unknown Worker';
         const isExternalWorker = !!service.external_worker_name;
         
-        // Calculate commission based on net amount for external services
+        console.log('Processing service for worker grouping:', {
+          serviceId: service.id,
+          serviceName: service.service_name,
+          mainWorker: service.workers?.name,
+          externalWorker: service.external_worker_name,
+          workerId: workerId,
+          workerName: workerName,
+          isExternalWorker: isExternalWorker
+        });
+        
+        // Calculate commission based on net amount (after external worker payment)
+        // Commission should ALWAYS be calculated on net amount, not full service price
         const externalWorkerPayment = service.external_worker_payment || 0;
         const netAmount = service.service_price - externalWorkerPayment;
         const commissionRate = service.commission_rate ?? service.workers?.commission_rate ?? 0;
         
-        // For external services, commission is calculated on net amount (after external worker payment)
-        // For regular services, commission is calculated on full service price
-        const commissionBaseAmount = isExternalWorker ? netAmount : service.service_price;
-        const commissionAmount = (commissionBaseAmount * commissionRate) / 100;
+        // Commission is always calculated on net amount (after external worker payment)
+        const commissionAmount = (netAmount * commissionRate) / 100;
         
         console.log('Processing service:', {
           id: service.id,
@@ -430,9 +455,10 @@ const DailyReports: React.FC = () => {
           externalWorkerPayment: externalWorkerPayment,
           netAmount: netAmount,
           commissionRate: commissionRate,
-          commissionBaseAmount: commissionBaseAmount,
           commissionAmount: commissionAmount,
-          isExternalService: isExternalWorker
+          isExternalService: isExternalWorker,
+          commissionCalculation: `Net Amount (${netAmount}) * Commission Rate (${commissionRate}%) = ${commissionAmount}`,
+          note: 'Commission is always calculated on net amount (after external worker payment)'
         });
         
         // Commission calculation working correctly
@@ -453,13 +479,18 @@ const DailyReports: React.FC = () => {
           });
         } else {
           // For single payment method services
-          const paymentType = service.payment_type || 'cash';
-          if (paymentType in paymentBreakdown) {
-            paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        const paymentType = service.payment_type || 'cash';
+        if (paymentType in paymentBreakdown) {
+          paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
           }
         }
 
         if (!workerMap.has(workerId)) {
+          console.log('Creating new worker entry:', {
+            workerId: workerId,
+            workerName: workerName,
+            isExternalWorker: isExternalWorker
+          });
           workerMap.set(workerId, {
             worker_id: workerId,
             worker_name: workerName,
@@ -481,6 +512,14 @@ const DailyReports: React.FC = () => {
         const workerData = workerMap.get(workerId)!;
         // Determine payment type for display
         const paymentType = service.payment_type || 'cash';
+
+        console.log('Adding service to worker:', {
+          workerId: workerId,
+          serviceId: service.id,
+          serviceName: service.service_name,
+          externalWorkerName: service.external_worker_name,
+          externalWorkerPhone: service.external_worker_phone
+        });
 
         workerData.services.push({
           id: service.id,
@@ -527,10 +566,34 @@ const DailyReports: React.FC = () => {
       // Only individual session completions (which create service records) are included
 
       const reportDataArray = Array.from(workerMap.values());
+      
+      // Debug: Log final worker data to see if external services are included
+      console.log('Final worker data:', reportDataArray.map(worker => ({
+        workerId: worker.worker_id,
+        workerName: worker.worker_name,
+        isExternal: worker.is_external,
+        servicesCount: worker.services.length,
+        services: worker.services.map(service => ({
+          serviceName: service.service_name,
+          externalWorkerName: service.external_worker_name,
+          externalWorkerPhone: service.external_worker_phone
+        }))
+      })));
+      
       setReportData(reportDataArray);
 
       // Calculate summary
       const totalCash = paymentBreakdown.cash;
+      
+      // Debug: Calculate what commission SHOULD be vs what it IS
+      const expectedCommission = services?.reduce((sum, service) => {
+        const externalWorkerPayment = service.external_worker_payment || 0;
+        const netAmount = service.service_price - externalWorkerPayment;
+        const commissionRate = service.commission_rate ?? service.workers?.commission_rate ?? 0;
+        // Commission should ALWAYS be on net amount (after external worker payment)
+        const expectedCommissionAmount = (netAmount * commissionRate) / 100;
+        return sum + expectedCommissionAmount;
+      }, 0) || 0;
       
       // Daily report summary calculation working correctly
       
@@ -557,7 +620,7 @@ const DailyReports: React.FC = () => {
         })) || [],
       });
 
-      // Debug: Log cash breakdown details to identify the extra 10k
+      // Debug: Log cash breakdown details to identify the extra 6k
       console.log('Cash breakdown analysis:', {
         servicesCash: paymentBreakdown.cash,
         inventoryCash: inventoryPaymentBreakdown.cash,
@@ -574,7 +637,13 @@ const DailyReports: React.FC = () => {
         tipsCount: tips?.length || 0,
         totalServicesAmount: totalServicesAmount,
         totalInventorySales: totalInventorySales,
-        totalTips: totalTips
+        totalTips: totalTips,
+        commissionImpact: {
+          currentCommission: totalCommission,
+          expectedCommission: expectedCommission,
+          commissionDifference: totalCommission - expectedCommission,
+          impactOnClosingCash: (totalCommission - expectedCommission)
+        }
       });
 
       // Debug: Log individual services to see if any have unexpected cash amounts
@@ -603,10 +672,20 @@ const DailyReports: React.FC = () => {
         services: worker.services.map(service => ({
           service_name: service.service_name,
           amount: service.amount,
+          external_worker_payment: service.external_worker_payment,
+          net_amount: service.net_amount,
           commission_rate: service.commission_rate,
-          commission_amount: service.commission_amount
+          commission_amount: service.commission_amount,
+          is_external_service: !!service.external_worker_name
         }))
       })));
+
+      console.log('Commission Analysis:', {
+        currentTotalCommission: totalCommission,
+        expectedTotalCommission: expectedCommission,
+        difference: totalCommission - expectedCommission,
+        note: 'Expected commission is always calculated on net amount (after external worker payment)'
+      });
 
     } catch (error) {
       console.error('Error fetching daily report:', error);
@@ -1027,18 +1106,29 @@ const DailyReports: React.FC = () => {
                               <h4 className="font-medium text-sm">{service.service_name}</h4>
                               <p className="text-xs text-gray-500">{service.customer_name}</p>
                               {service.external_worker_name && (
-                                <p className="text-xs text-blue-600 font-medium">
-                                  👥 External: {service.external_worker_name}
-                                </p>
+                                <div className="text-xs text-blue-600 font-medium">
+                                  <p>👥 External: {service.external_worker_name}</p>
+                                  {service.external_worker_phone && (
+                                    <p className="text-gray-500">📞 {service.external_worker_phone}</p>
+                                  )}
+                                </div>
                               )}
                             </div>
                             <Badge variant="outline" className="text-xs">
                               {service.payment_type}
                             </Badge>
                           </div>
+                          <div className="space-y-1">
                           <div className="flex justify-between text-sm">
                             <span>Amount: {service.amount.toLocaleString()} UGX</span>
                             <span>Commission: {service.commission_amount.toLocaleString()} UGX</span>
+                            </div>
+                            {service.external_worker_payment && service.external_worker_payment > 0 && (
+                              <div className="flex justify-between text-xs">
+                                <span className="text-orange-600">External Payment: {service.external_worker_payment.toLocaleString()} UGX</span>
+                                <span className="text-green-600 font-medium">Net: {service.net_amount.toLocaleString()} UGX</span>
+                              </div>
+                            )}
                           </div>
                           <div className="text-xs text-gray-500">
                             Time: {service.time}
@@ -1645,14 +1735,31 @@ const DailyReports: React.FC = () => {
                             <div>
                               <div>{service.service_name}</div>
                               {service.external_worker_name && (
-                                <div className="text-xs text-blue-600 font-medium">
+                                <div className="text-xs text-blue-600 font-medium mt-1">
                                   👥 External: {service.external_worker_name}
+                                  {service.external_worker_phone && (
+                                    <span className="text-gray-500 ml-1">({service.external_worker_phone})</span>
+                                  )}
                                 </div>
                               )}
                             </div>
                           </TableCell>
                           <TableCell>{service.customer_name}</TableCell>
-                          <TableCell className="font-bold text-primary">{formatCurrency(service.amount)}</TableCell>
+                          <TableCell className="font-bold text-primary">
+                            <div className="flex flex-col gap-1">
+                              <div>{formatCurrency(service.amount)}</div>
+                              {service.external_worker_payment && service.external_worker_payment > 0 && (
+                                <div className="flex flex-col gap-1 text-xs">
+                                  <div className="flex items-center gap-1 text-orange-600">
+                                    <span>External: {formatCurrency(service.external_worker_payment)}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1 text-green-600 font-medium">
+                                    <span>Net: {formatCurrency(service.net_amount)}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell>
                             {service.payment_type === 'multiple' ? (
                               <div className="space-y-1">
@@ -1664,9 +1771,9 @@ const DailyReports: React.FC = () => {
                                 </div>
                               </div>
                             ) : (
-                              <Badge variant="outline" className="gap-1">
-                                {getPaymentIcon(service.payment_type)} {service.payment_type.toUpperCase()}
-                              </Badge>
+                            <Badge variant="outline" className="gap-1">
+                              {getPaymentIcon(service.payment_type)} {service.payment_type.toUpperCase()}
+                            </Badge>
                             )}
                           </TableCell>
                           <TableCell>
