@@ -158,16 +158,33 @@ const DailyReports: React.FC = () => {
         .order('date_time');
 
       // Fetch service payments for multiple payment methods
-      const { data: servicePayments, error: servicePaymentsError } = await supabase
-        .from('service_payments' as any)
-        .select('service_id, payment_method, amount')
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString());
-
-      if (servicePaymentsError) {
-        console.error('Error fetching service payments:', servicePaymentsError);
-        // Don't fail the whole report for service payments error
+      // We need to get service payments for services that occurred on the selected date
+      // First get the service IDs for the selected date, then get their payments
+      const serviceIds = services?.map(s => s.id) || [];
+      let servicePayments: any[] = [];
+      
+      if (serviceIds.length > 0) {
+        const { data: payments, error: servicePaymentsError } = await supabase
+          .from('service_payments' as any)
+          .select('service_id, payment_method, amount')
+          .in('service_id', serviceIds);
+          
+        if (servicePaymentsError) {
+          console.error('Error fetching service payments:', servicePaymentsError);
+        } else {
+          servicePayments = payments || [];
+        }
       }
+
+      console.log('Service payments for daily report:', {
+        serviceIds: serviceIds,
+        paymentsCount: servicePayments.length,
+        payments: servicePayments.map(p => ({
+          serviceId: p.service_id,
+          method: p.payment_method,
+          amount: p.amount
+        }))
+      });
 
       // Note: Periodic services are no longer included in daily reports
       // Only individual session completions (which create service records) should appear
@@ -701,6 +718,101 @@ const DailyReports: React.FC = () => {
 
   useEffect(() => {
     fetchDailyReport(selectedDate);
+    
+    // Set up real-time subscriptions for automatic updates
+    const servicesSubscription = supabase
+      .channel('daily_reports_services_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'services'
+        },
+        (payload) => {
+          console.log('Services table changed in daily reports:', payload);
+          // Refresh daily report data when services change
+          fetchDailyReport(selectedDate);
+        }
+      )
+      .subscribe();
+
+    const servicePaymentsSubscription = supabase
+      .channel('daily_reports_service_payments_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'service_payments'
+        },
+        (payload) => {
+          console.log('Service payments table changed in daily reports:', payload);
+          // Refresh daily report data when service payments change
+          fetchDailyReport(selectedDate);
+        }
+      )
+      .subscribe();
+
+    const expensesSubscription = supabase
+      .channel('daily_reports_expenses_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'expenses'
+        },
+        (payload) => {
+          console.log('Expenses table changed in daily reports:', payload);
+          // Refresh daily report data when expenses change
+          fetchDailyReport(selectedDate);
+        }
+      )
+      .subscribe();
+
+    const tipsSubscription = supabase
+      .channel('daily_reports_tips_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tips'
+        },
+        (payload) => {
+          console.log('Tips table changed in daily reports:', payload);
+          // Refresh daily report data when tips change
+          fetchDailyReport(selectedDate);
+        }
+      )
+      .subscribe();
+
+    const salesTransactionsSubscription = supabase
+      .channel('daily_reports_sales_transactions_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sales_transactions'
+        },
+        (payload) => {
+          console.log('Sales transactions table changed in daily reports:', payload);
+          // Refresh daily report data when sales transactions change
+          fetchDailyReport(selectedDate);
+        }
+      )
+      .subscribe();
+
+    // Cleanup subscriptions on unmount
+    return () => {
+      servicesSubscription.unsubscribe();
+      servicePaymentsSubscription.unsubscribe();
+      expensesSubscription.unsubscribe();
+      tipsSubscription.unsubscribe();
+      salesTransactionsSubscription.unsubscribe();
+    };
   }, [selectedDate, user]);
 
   // Filter data based on selected filters

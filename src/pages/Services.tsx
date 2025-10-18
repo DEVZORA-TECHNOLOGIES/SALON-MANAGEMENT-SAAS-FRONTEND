@@ -609,53 +609,7 @@ export default function Services() {
   };
 
   const handleEdit = async (service: Service) => {
-    setSelectedService(service);
-    setFormData({
-      customer_name: service.customers?.name || "",
-      customer_email: service.customers?.email || "",
-      customer_phone: service.customers?.phone || "",
-      service_name: service.service_name,
-      service_category: service.service_category,
-      service_price: service.service_price,
-      staff_member_id: service.staff_member_id || "",
-      date_time: service.date_time,
-      notes: service.notes || "",
-      payment_type: service.payment_type || "cash",
-      payment_reference: service.payment_reference || "",
-      payment_amount: service.payment_amount || service.service_price,
-      external_worker_payment: service.external_worker_payment || 0,
-      external_worker_name: service.external_worker_name || "",
-      external_worker_phone: service.external_worker_phone || "",
-    });
-
-    // Check if this service uses multiple payments
-    if (service.payment_type === 'multiple') {
-      setUseMultiplePayments(true);
-      // Fetch existing service payments
-      try {
-        const { data: existingPayments, error } = await supabase
-          .from('service_payments' as any)
-          .select('payment_method, amount')
-          .eq('service_id', service.id);
-
-        if (!error && existingPayments) {
-          const payments: PaymentMethod[] = existingPayments.map((payment, index) => ({
-            id: `${service.id}-${index}`,
-            method: payment.payment_method,
-            amount: payment.amount
-          }));
-          setServicePayments(payments);
-        }
-      } catch (error) {
-        console.error('Error fetching service payments:', error);
-        setServicePayments([]);
-      }
-    } else {
-      setUseMultiplePayments(false);
-      setServicePayments([]);
-    }
-
-    setIsDialogOpen(true);
+    await openDialog(service);
   };
 
   const handleReceipt = (service: Service) => {
@@ -880,6 +834,33 @@ export default function Services() {
         external_worker_phone: service.external_worker_phone || "",
       });
       
+      // Check if this service uses multiple payments
+      if (service.payment_type === 'multiple') {
+        setUseMultiplePayments(true);
+        // Fetch existing service payments
+        try {
+          const { data: existingPayments, error } = await supabase
+            .from('service_payments' as any)
+            .select('payment_method, amount')
+            .eq('service_id', service.id);
+
+          if (!error && existingPayments) {
+            const payments: PaymentMethod[] = existingPayments.map((payment, index) => ({
+              id: `${service.id}-${index}`,
+              method: payment.payment_method,
+              amount: payment.amount
+            }));
+            setServicePayments(payments);
+          }
+        } catch (error) {
+          console.error('Error fetching service payments:', error);
+          setServicePayments([]);
+        }
+      } else {
+        setUseMultiplePayments(false);
+        setServicePayments([]);
+      }
+      
       // Fetch existing service products and expenses only if service has a valid ID
       if (service.id) {
         try {
@@ -962,6 +943,8 @@ export default function Services() {
       });
       setServiceProducts([]);
       setServiceExpenses([]);
+      setServicePayments([]);
+      setUseMultiplePayments(false);
     }
     
     // Set template selection if editing and service matches a template
