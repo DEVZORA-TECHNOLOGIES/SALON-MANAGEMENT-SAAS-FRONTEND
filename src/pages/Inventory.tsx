@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import type { ProcessCartCheckoutParams, ProcessCartCheckoutResult } from "@/types/supabase";
 import { InventoryReceiptDialog } from "@/components/inventory/InventoryReceiptDialog";
 import { SalesReceiptDialog } from "@/components/inventory/SalesReceiptDialog";
+import { MultiPaymentComponent, PaymentMethod } from "@/components/services/MultiPaymentComponent";
 import { formatCurrency } from "@/lib/utils";
 import { inventoryItemValidation, InventoryItemFormData } from "@/utils/validation";
 import { secureFormSubmit, secureInput } from "@/utils/security";
@@ -75,6 +76,16 @@ interface SalesTransaction {
   created_at: string;
   created_by: string;
   sales_items?: SalesItem[];
+  sales_payments?: SalesPayment[];
+}
+
+interface SalesPayment {
+  id: string;
+  sale_id: string;
+  payment_method: string;
+  amount: number;
+  created_at: string;
+  created_by: string;
 }
 
 interface SalesItem {
@@ -95,6 +106,14 @@ interface TransactionFormData {
   reason: string;
   reference_number: string;
   item_id: string;
+}
+
+interface SalesTransactionFormData {
+  customer_name: string;
+  customer_phone: string;
+  payment_method: string;
+  reference_number: string;
+  total_amount: string;
 }
 
 // Cart interfaces
@@ -212,6 +231,9 @@ export default function Inventory() {
     paymentMethod: "cash",
     referenceNumber: "",
   });
+
+  const [useMultiplePayments, setUseMultiplePayments] = useState(false);
+  const [checkoutPayments, setCheckoutPayments] = useState<PaymentMethod[]>([]);
   
   const [formData, setFormData] = useState<InventoryItemFormData>({
     name: "",
@@ -232,13 +254,34 @@ export default function Inventory() {
     reference_number: "",
     item_id: "",
   });
+
+  const [salesTransactionData, setSalesTransactionData] = useState<SalesTransactionFormData>({
+    customer_name: "",
+    customer_phone: "",
+    payment_method: "cash",
+    reference_number: "",
+    total_amount: "",
+  });
   
   // Receipt dialog state
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isSalesReceiptOpen, setIsSalesReceiptOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [selectedSalesTransaction, setSelectedSalesTransaction] = useState<SalesTransaction | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [isEditTransactionDialogOpen, setIsEditTransactionDialogOpen] = useState(false);
+  const [editingSalesTransaction, setEditingSalesTransaction] = useState<SalesTransaction | null>(null);
+  const [isEditSalesTransactionDialogOpen, setIsEditSalesTransactionDialogOpen] = useState(false);
+  const [useMultiplePaymentsEdit, setUseMultiplePaymentsEdit] = useState(false);
+  const [editSalesPayments, setEditSalesPayments] = useState<PaymentMethod[]>([]);
   const [customerSearchQuery, setCustomerSearchQuery] = useState("");
+  
+  // Delete dialog state
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<InventoryItem | null>(null);
+  const [deleteWithHistory, setDeleteWithHistory] = useState(false);
+  const [hasTransactions, setHasTransactions] = useState(false);
+  const [hasServiceUsage, setHasServiceUsage] = useState(false);
   
   // Usage tracking state
   const [usageItems, setUsageItems] = useState<UsageItem[]>([]);
@@ -357,7 +400,12 @@ export default function Inventory() {
       }
       if (salesResponse.error) {
         console.error("❌ Sales error:", salesResponse.error);
-        throw salesResponse.error;
+        // Don't throw error for sales_payments table not existing yet
+        if (salesResponse.error.message?.includes('sales_payments')) {
+          console.log("⚠️ sales_payments table not found, continuing without payment data");
+        } else {
+          throw salesResponse.error;
+        }
       }
       if (usageResponse.error) {
         console.error("❌ Usage error:", usageResponse.error);
@@ -544,60 +592,348 @@ export default function Inventory() {
     }
   };
 
-  const handleDelete = async (item: InventoryItem) => {
-    const id = item.id;
-    if (!confirm("Are you sure you want to delete this item? This action cannot be undone.")) return;
+  const handleEditTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !editingTransaction) return;
 
     try {
-      // First check if there are any related transactions
-      const { data: transactions, error: checkError } = await supabase
-        .from("inventory_transactions")
-        .select("id")
-        .eq("item_id", id)
-        .limit(1);
+      const quantity = parseInt(transactionData.quantity);
+      const oldQuantity = editingTransaction.quantity;
+      const quantityDifference = quantity - oldQuantity;
 
-      if (checkError) throw checkError;
-
-      if (transactions && transactions.length > 0) {
+      // Find the item to update
+      const itemToUpdate = items.find(item => item.id === editingTransaction.item_id);
+      if (!itemToUpdate) {
         toast({
-          title: "Cannot Delete Item",
-          description: "This item has transaction history and cannot be deleted. Consider archiving instead.",
+          title: "Error",
+          description: "Item not found",
           variant: "destructive",
         });
         return;
       }
+
+      // Calculate new stock based on transaction type and quantity difference
+      let newStock = itemToUpdate.current_stock;
+      if (editingTransaction.transaction_type === 'stock_in') {
+        newStock += quantityDifference; // Add the difference
+      } else if (editingTransaction.transaction_type === 'stock_out') {
+        newStock -= quantityDifference; // Subtract the difference
+      } else if (editingTransaction.transaction_type === 'adjustment') {
+        newStock += quantityDifference; // Add the difference (adjustments can be positive or negative)
+      }
+
+      // Check if stock would go negative
+      if (newStock < 0) {
+        toast({
+          title: "Error",
+          description: "Cannot edit transaction: would result in negative stock",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Update the transaction
+      const { error: transactionError } = await supabase
+        .from("inventory_transactions")
+        .update({
+          quantity: quantity,
+          unit_price: transactionData.unit_price ? parseFloat(transactionData.unit_price) : null,
+          total_amount: transactionData.unit_price ? parseFloat(transactionData.unit_price) * quantity : null,
+          reason: transactionData.reason || null,
+          reference_number: transactionData.reference_number || null,
+        })
+        .eq("id", editingTransaction.id);
+
+      if (transactionError) throw transactionError;
+
+      // Update the item's stock
+      const { error: itemError } = await supabase
+        .from("inventory_items")
+        .update({ current_stock: newStock })
+        .eq("id", itemToUpdate.id);
+
+      if (itemError) throw itemError;
+
+      // Update local state
+      setItems(prevItems => 
+        prevItems.map(item => 
+          item.id === itemToUpdate.id 
+            ? { ...item, current_stock: newStock }
+            : item
+        )
+      );
+
+      // Update transactions in local state
+      setTransactions(prevTransactions =>
+        prevTransactions.map(transaction =>
+          transaction.id === editingTransaction.id
+            ? {
+                ...transaction,
+                quantity: quantity,
+                unit_price: transactionData.unit_price ? parseFloat(transactionData.unit_price) : null,
+                total_amount: transactionData.unit_price ? parseFloat(transactionData.unit_price) * quantity : null,
+                reason: transactionData.reason || null,
+                reference_number: transactionData.reference_number || null,
+              }
+            : transaction
+        )
+      );
+
+      toast({
+        title: "Success",
+        description: "Transaction updated successfully",
+      });
+
+      // Reset form and close dialog
+      setIsEditTransactionDialogOpen(false);
+      setEditingTransaction(null);
+      setTransactionData({
+        item_id: "",
+        transaction_type: "stock_in",
+        quantity: "",
+        unit_price: "",
+        reason: "",
+        reference_number: "",
+      });
+
+    } catch (error) {
+      console.error("Error updating transaction:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update transaction",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleEditSalesTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !editingSalesTransaction) return;
+
+    // Validate payment methods if using multiple payments
+    if (useMultiplePaymentsEdit) {
+      if (editSalesPayments.length === 0) {
+        toast({
+          title: "Payment Required",
+          description: "Please add at least one payment method",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const totalPaid = editSalesPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      const transactionTotal = parseFloat(salesTransactionData.total_amount);
+      if (Math.abs(totalPaid - transactionTotal) > 0.01) { // Allow small floating point differences
+        toast({
+          title: "Payment Amount Mismatch",
+          description: `Total paid (${formatCurrency(totalPaid)}) must equal transaction total (${formatCurrency(transactionTotal)})`,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
+    try {
+      // Update the sales transaction
+      const { error: salesError } = await supabase
+        .from("sales_transactions" as any)
+        .update({
+          customer_name: salesTransactionData.customer_name,
+          customer_phone: salesTransactionData.customer_phone || null,
+          payment_method: useMultiplePaymentsEdit ? 'multiple' : salesTransactionData.payment_method,
+          reference_number: salesTransactionData.reference_number || null,
+          total_amount: parseFloat(salesTransactionData.total_amount),
+        })
+        .eq("id", editingSalesTransaction.id);
+
+      if (salesError) throw salesError;
+
+      // If using multiple payments, update the sales_payments table
+      if (useMultiplePaymentsEdit && editSalesPayments.length > 0) {
+        // First, delete existing payments
+        const { error: deleteError } = await supabase
+          .from("sales_payments" as any)
+          .delete()
+          .eq("sale_id", editingSalesTransaction.id);
+
+        if (deleteError) {
+          console.error("Error deleting existing payments:", deleteError);
+          // Continue anyway, don't fail the whole transaction
+        }
+
+        // Then, insert new payments
+        const paymentData = editSalesPayments.map(payment => ({
+          sale_id: editingSalesTransaction.id,
+          payment_method: payment.method,
+          amount: payment.amount,
+          created_by: user?.id,
+        }));
+
+        const { error: paymentsError } = await supabase
+          .from("sales_payments" as any)
+          .insert(paymentData);
+
+        if (paymentsError) {
+          console.error("Error saving multiple payments:", paymentsError);
+          // Don't fail the whole transaction, just log the error
+        }
+      }
+
+      // Update local state
+      setSalesTransactions(prevSales =>
+        prevSales.map(sale =>
+          sale.id === editingSalesTransaction.id
+            ? {
+                ...sale,
+                customer_name: salesTransactionData.customer_name,
+                customer_phone: salesTransactionData.customer_phone || null,
+                payment_method: useMultiplePaymentsEdit ? 'multiple' : salesTransactionData.payment_method,
+                reference_number: salesTransactionData.reference_number || null,
+                total_amount: parseFloat(salesTransactionData.total_amount),
+                sales_payments: useMultiplePaymentsEdit ? editSalesPayments.map(p => ({
+                  id: p.id,
+                  sale_id: editingSalesTransaction.id,
+                  payment_method: p.method,
+                  amount: p.amount,
+                  created_at: new Date().toISOString(),
+                  created_by: user?.id || ''
+                })) : sale.sales_payments,
+              }
+            : sale
+        )
+      );
+
+      toast({
+        title: "Success",
+        description: "Sales transaction updated successfully",
+      });
+
+      // Reset form and close dialog
+      setIsEditSalesTransactionDialogOpen(false);
+      setEditingSalesTransaction(null);
+      setSalesTransactionData({
+        customer_name: "",
+        customer_phone: "",
+        payment_method: "cash",
+        reference_number: "",
+        total_amount: "",
+      });
+      setUseMultiplePaymentsEdit(false);
+      setEditSalesPayments([]);
+
+    } catch (error) {
+      console.error("Error updating sales transaction:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update sales transaction",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const openDeleteDialog = async (item: InventoryItem) => {
+    setItemToDelete(item);
+    setDeleteWithHistory(false);
+    
+    try {
+      // Check if there are any related transactions
+      const { data: transactions, error: checkError } = await supabase
+        .from("inventory_transactions")
+        .select("id")
+        .eq("item_id", item.id)
+        .limit(1);
+
+      if (checkError) throw checkError;
+      setHasTransactions(transactions && transactions.length > 0);
 
       // Check if item is used in any services
       const { data: serviceProducts, error: serviceCheckError } = await supabase
         .from("service_products")
         .select("id")
-        .eq("product_id", id)
+        .eq("product_id", item.id)
         .limit(1);
 
       if (serviceCheckError) throw serviceCheckError;
+      setHasServiceUsage(serviceProducts && serviceProducts.length > 0);
 
-      if (serviceProducts && serviceProducts.length > 0) {
-        toast({
-          title: "Cannot Delete Item",
-          description: "This item is used in services and cannot be deleted.",
-          variant: "destructive",
+      setIsDeleteDialogOpen(true);
+    } catch (error) {
+      console.error("Error checking item dependencies:", error);
+      toast({
+        title: "Error",
+        description: "Failed to check item dependencies",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!itemToDelete) return;
+
+    try {
+      const id = itemToDelete.id;
+
+      if (deleteWithHistory) {
+        // Delete with transaction history
+        // First delete all related transactions
+        const { error: transactionsError } = await supabase
+          .from("inventory_transactions")
+          .delete()
+          .eq("item_id", id);
+
+        if (transactionsError) throw transactionsError;
+
+        // Then delete the item
+        const { error: itemError } = await supabase
+          .from("inventory_items")
+          .delete()
+          .eq("id", id);
+
+        if (itemError) throw itemError;
+
+        toast({ 
+          title: "Success", 
+          description: "Item and transaction history deleted successfully",
+          className: "bg-green-50 border-green-200 text-green-800"
         });
-        return;
+      } else {
+        // Delete without transaction history (only if no transactions exist)
+        if (hasTransactions) {
+          toast({
+            title: "Cannot Delete Item",
+            description: "This item has transaction history. Please choose to delete with history or cancel.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        if (hasServiceUsage) {
+          toast({
+            title: "Cannot Delete Item",
+            description: "This item is used in services and cannot be deleted.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        // Proceed with deletion
+        const { error } = await supabase
+          .from("inventory_items")
+          .delete()
+          .eq("id", id);
+
+        if (error) throw error;
+        
+        toast({ 
+          title: "Success", 
+          description: "Item deleted successfully",
+          className: "bg-green-50 border-green-200 text-green-800"
+        });
       }
 
-      // Proceed with deletion
-      const { error } = await supabase
-        .from("inventory_items")
-        .delete()
-        .eq("id", id);
-
-      if (error) throw error;
-      
-      toast({ 
-        title: "Success", 
-        description: "Item deleted successfully",
-        className: "bg-green-50 border-green-200 text-green-800"
-      });
+      // Close dialog and refresh data
+      setIsDeleteDialogOpen(false);
+      setItemToDelete(null);
       fetchData();
     } catch (error: unknown) {
       console.error("Error deleting item:", error);
@@ -723,6 +1059,76 @@ export default function Inventory() {
   const openSalesReceipt = (sale: SalesTransaction) => {
     setSelectedSalesTransaction(sale);
     setIsSalesReceiptOpen(true);
+  };
+
+  const openEditTransactionDialog = (transaction: Transaction) => {
+    setEditingTransaction(transaction);
+    setTransactionData({
+      item_id: transaction.item_id,
+      transaction_type: transaction.transaction_type,
+      quantity: transaction.quantity.toString(),
+      unit_price: transaction.unit_price?.toString() || "",
+      reason: transaction.reason || "",
+      reference_number: transaction.reference_number || "",
+    });
+    setIsEditTransactionDialogOpen(true);
+  };
+
+  const openEditSalesTransactionDialog = async (sale: SalesTransaction) => {
+    setEditingSalesTransaction(sale);
+    setSalesTransactionData({
+      customer_name: sale.customer_name,
+      customer_phone: sale.customer_phone || "",
+      payment_method: sale.payment_method,
+      reference_number: sale.reference_number || "",
+      total_amount: sale.total_amount.toString(),
+    });
+    
+    // Check if this sale has multiple payments
+    const hasMultiplePayments = sale.payment_method === 'multiple';
+    console.log('Sale payment method:', sale.payment_method, 'Has multiple payments:', hasMultiplePayments);
+    console.log('Existing sales_payments:', sale.sales_payments);
+    setUseMultiplePaymentsEdit(hasMultiplePayments);
+    
+    if (hasMultiplePayments) {
+      try {
+        // Fetch sales_payments data separately if not already loaded
+        let paymentsData = sale.sales_payments;
+        
+        if (!paymentsData || paymentsData.length === 0) {
+          console.log('Fetching sales_payments for sale:', sale.id);
+          const { data: payments, error } = await supabase
+            .from("sales_payments" as any)
+            .select("*")
+            .eq("sale_id", sale.id)
+            .order("created_at", { ascending: true });
+          
+          if (error) {
+            console.error("Error fetching sales_payments:", error);
+            paymentsData = [];
+          } else {
+            paymentsData = payments || [];
+            console.log('Fetched sales_payments:', paymentsData);
+          }
+        }
+        
+        // Convert sales_payments to PaymentMethod format
+        const payments: PaymentMethod[] = paymentsData.map(payment => ({
+          id: payment.id,
+          method: payment.payment_method,
+          amount: payment.amount
+        }));
+        setEditSalesPayments(payments);
+        console.log('Set edit sales payments:', payments);
+      } catch (error) {
+        console.error("Error loading payment data:", error);
+        setEditSalesPayments([]);
+      }
+    } else {
+      setEditSalesPayments([]);
+    }
+    
+    setIsEditSalesTransactionDialogOpen(true);
   };
 
   // Cart persistence helper
@@ -1048,6 +1454,28 @@ export default function Inventory() {
       return;
     }
 
+    // Validate payment methods
+    if (useMultiplePayments) {
+      if (checkoutPayments.length === 0) {
+        toast({
+          title: "Payment Required",
+          description: "Please add at least one payment method",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const totalPaid = checkoutPayments.reduce((sum, payment) => sum + payment.amount, 0);
+      if (totalPaid !== cart.total) {
+        toast({
+          title: "Payment Amount Mismatch",
+          description: `Total paid (${formatCurrency(totalPaid)}) must equal cart total (${formatCurrency(cart.total)})`,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
     try {
       // Prepare cart items data for the database function
       const cartItemsData = cart.items.map(item => ({
@@ -1060,6 +1488,8 @@ export default function Inventory() {
       console.log('=== CHECKOUT DEBUG INFO ===');
       console.log('Cart items data:', cartItemsData);
       console.log('Checkout data:', checkoutData);
+      console.log('Use multiple payments:', useMultiplePayments);
+      console.log('Checkout payments:', checkoutPayments);
       console.log('User ID:', user?.id);
       console.log('Number of items in cart:', cart.items.length);
 
@@ -1069,7 +1499,7 @@ export default function Inventory() {
         p_customer_name: checkoutData.customerName,
         p_customer_phone: checkoutData.customerPhone || null,
         p_items: cartItemsData,
-        p_payment_method: checkoutData.paymentMethod || 'cash',
+        p_payment_method: useMultiplePayments ? 'multiple' : (checkoutData.paymentMethod || 'cash'),
         p_reference_number: checkoutData.referenceNumber || null
       };
 
@@ -1103,6 +1533,30 @@ export default function Inventory() {
         throw new Error(data?.error || 'Checkout failed');
       }
 
+      // If using multiple payments, save the payment methods
+      if (useMultiplePayments && checkoutPayments.length > 0 && data.sale_id) {
+        try {
+          const paymentData = checkoutPayments.map(payment => ({
+            sale_id: data.sale_id,
+            payment_method: payment.method,
+            amount: payment.amount,
+            created_by: user?.id,
+          }));
+
+          const { error: paymentsError } = await supabase
+            .from("sales_payments" as any)
+            .insert(paymentData);
+
+          if (paymentsError) {
+            console.error("Error saving multiple payments:", paymentsError);
+            // Don't fail the whole transaction, just log the error
+          }
+        } catch (error) {
+          console.error("Error saving multiple payments:", error);
+          // Don't fail the whole transaction, just log the error
+        }
+      }
+
       toast({
         title: "Sale Completed",
         description: `Successfully sold ${data.items_count} items for ${formatCurrency(data.total_amount)}`,
@@ -1117,6 +1571,8 @@ export default function Inventory() {
         paymentMethod: "cash",
         referenceNumber: "",
       });
+      setUseMultiplePayments(false);
+      setCheckoutPayments([]);
 
       // Refresh inventory data
       fetchData();
@@ -1499,6 +1955,13 @@ export default function Inventory() {
             <Clock className="mr-2 h-5 w-5" />
             <span className="font-semibold">Usage</span>
           </TabsTrigger>
+          <TabsTrigger 
+            value="transaction-history" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xl data-[state=active]:border-2 data-[state=active]:border-primary/30 font-bold text-dark-gray hover:bg-primary/10 hover:text-primary transition-all duration-200 rounded-md border-2 border-transparent"
+          >
+            <Receipt className="mr-2 h-5 w-5" />
+            <span className="font-semibold">Transaction History</span>
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="inventory" className="mt-6">
@@ -1656,7 +2119,7 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleDelete(item)}
+                              onClick={() => openDeleteDialog(item)}
                               className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -2004,15 +2467,26 @@ export default function Inventory() {
                               </Badge>
                             )}
                           </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openSalesReceipt(sale)}
-                            className="text-accent hover:text-accent/80 hover:bg-accent/15 border border-accent/20 hover:border-accent/30 transition-all duration-200"
-                          >
-                            <Receipt className="h-4 w-4 mr-2" />
-                            View Receipt
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEditSalesTransactionDialog(sale)}
+                              className="text-primary hover:text-primary/80 hover:bg-primary/15 border border-primary/20 hover:border-primary/30 transition-all duration-200"
+                            >
+                              <Edit className="h-4 w-4 mr-2" />
+                              Edit
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openSalesReceipt(sale)}
+                              className="text-accent hover:text-accent/80 hover:bg-accent/15 border border-accent/20 hover:border-accent/30 transition-all duration-200"
+                            >
+                              <Receipt className="h-4 w-4 mr-2" />
+                              View Receipt
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2143,6 +2617,125 @@ export default function Inventory() {
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="transaction-history" className="mt-6">
+          <Card className="border-2 border-primary/20 shadow-xl bg-gradient-to-br from-pure-white to-primary/8">
+            <CardHeader className="bg-gradient-to-r from-primary/15 to-accent/15 border-b-2 border-primary/30 shadow-md">
+              <CardTitle className="text-primary font-bold text-2xl flex items-center gap-3">
+                <Receipt className="h-6 w-6" />
+                Inventory Transaction History
+              </CardTitle>
+              <CardDescription className="text-dark-gray font-semibold text-base">
+                View and edit all inventory transactions
+              </CardDescription>
+              <div className="flex items-center gap-4 mt-4">
+                <div className="bg-primary/15 px-4 py-2 rounded-lg border-2 border-primary/25">
+                  <span className="font-bold text-primary">Total Transactions: {transactions.length}</span>
+                </div>
+                <div className="bg-accent/15 px-4 py-2 rounded-lg border-2 border-accent/25">
+                  <span className="font-bold text-accent">Stock In: {transactions.filter(t => t.transaction_type === 'stock_in').length}</span>
+                </div>
+                <div className="bg-medium-gray/15 px-4 py-2 rounded-lg border-2 border-medium-gray/25">
+                  <span className="font-bold text-medium-gray">Stock Out: {transactions.filter(t => t.transaction_type === 'stock_out').length}</span>
+                </div>
+                <div className="bg-cream/15 px-4 py-2 rounded-lg border-2 border-cream/25">
+                  <span className="font-bold text-cream">Adjustments: {transactions.filter(t => t.transaction_type === 'adjustment').length}</span>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              {isLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                  <span className="ml-3 text-dark-gray font-semibold">Loading transactions...</span>
+                </div>
+              ) : transactions.length === 0 ? (
+                <div className="text-center py-12">
+                  <Receipt className="h-16 w-16 text-medium-gray mx-auto mb-4" />
+                  <h3 className="text-xl font-semibold text-dark-gray mb-2">No Transactions Found</h3>
+                  <p className="text-medium-gray">Start by adding stock to your inventory items.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="text-sm text-medium-gray">
+                    Showing {transactions.length} transactions
+                  </div>
+                  <div className="space-y-3">
+                    {transactions.map((transaction) => (
+                      <Card key={transaction.id} className="border-2 border-primary/20 hover:border-primary/40 transition-all duration-200 hover:shadow-md">
+                        <CardContent className="p-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-3 mb-2">
+                                <div className="flex items-center gap-2">
+                                  {getTransactionTypeBadge(transaction.transaction_type)}
+                                  <span className="font-semibold text-dark-gray">{transaction.inventory_items.name}</span>
+                                </div>
+                                <div className="text-sm text-medium-gray">
+                                  {new Date(transaction.created_at).toLocaleDateString()} at {new Date(transaction.created_at).toLocaleTimeString()}
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                <div>
+                                  <span className="text-medium-gray">Quantity:</span>
+                                  <span className="font-semibold text-dark-gray ml-2">{transaction.quantity}</span>
+                                </div>
+                                {transaction.unit_price && (
+                                  <div>
+                                    <span className="text-medium-gray">Unit Price:</span>
+                                    <span className="font-semibold text-dark-gray ml-2">{formatCurrency(transaction.unit_price)}</span>
+                                  </div>
+                                )}
+                                {transaction.total_amount && (
+                                  <div>
+                                    <span className="text-medium-gray">Total:</span>
+                                    <span className="font-semibold text-dark-gray ml-2">{formatCurrency(transaction.total_amount)}</span>
+                                  </div>
+                                )}
+                                {transaction.reason && (
+                                  <div>
+                                    <span className="text-medium-gray">Reason:</span>
+                                    <span className="font-semibold text-dark-gray ml-2">{transaction.reason}</span>
+                                  </div>
+                                )}
+                              </div>
+                              {transaction.reference_number && (
+                                <div className="mt-2 text-sm">
+                                  <span className="text-medium-gray">Reference:</span>
+                                  <span className="font-semibold text-dark-gray ml-2">{transaction.reference_number}</span>
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEditTransactionDialog(transaction)}
+                                className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20"
+                              >
+                                <Edit className="h-4 w-4 mr-1" />
+                                Edit
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openReceipt(transaction)}
+                                className="text-accent hover:text-accent/80 hover:bg-accent/10 border border-accent/20"
+                              >
+                                <Receipt className="h-4 w-4 mr-1" />
+                                Receipt
+                              </Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -2640,6 +3233,418 @@ export default function Inventory() {
         </div>
       )}
 
+      {/* Edit Transaction Dialog */}
+      {isEditTransactionDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsEditTransactionDialogOpen(false)}
+          />
+          
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-2xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleEditTransaction} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-6 border-b-2 border-primary/20 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="bg-primary/20 p-3 rounded-xl shadow-sm">
+                      <Edit className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-primary">Edit Transaction</h2>
+                      <p className="text-dark-gray font-medium mt-1">
+                        {editingTransaction ? `Editing transaction for: ${editingTransaction.inventory_items.name}` : "Edit transaction details"}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsEditTransactionDialogOpen(false)}
+                    className="h-8 w-8 p-0 hover:bg-primary/10 text-primary hover:text-primary/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="space-y-6">
+                  {/* Item Selection (Read-only) */}
+                  <div className="space-y-3">
+                    <Label htmlFor="item_id" className="text-base font-semibold text-dark-gray">
+                      Item (Cannot be changed)
+                    </Label>
+                    <div className="bg-gray-100 border-2 border-gray-300 rounded-lg p-3">
+                      <span className="text-dark-gray font-medium">
+                        {editingTransaction?.inventory_items.name}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Transaction Type (Read-only) */}
+                  <div className="space-y-3">
+                    <Label htmlFor="transaction_type" className="text-base font-semibold text-dark-gray">
+                      Transaction Type (Cannot be changed)
+                    </Label>
+                    <div className="bg-gray-100 border-2 border-gray-300 rounded-lg p-3">
+                      <span className="text-dark-gray font-medium">
+                        {editingTransaction?.transaction_type === 'stock_in' ? 'Stock In' :
+                         editingTransaction?.transaction_type === 'stock_out' ? 'Stock Out' : 'Adjustment'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Quantity */}
+                  <div className="space-y-3">
+                    <Label htmlFor="quantity" className="text-base font-semibold text-dark-gray">
+                      Quantity *
+                    </Label>
+                    <Input
+                      id="quantity"
+                      type="number"
+                      min="1"
+                      value={transactionData.quantity}
+                      onChange={(e) => setTransactionData({ ...transactionData, quantity: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter quantity"
+                      required
+                    />
+                  </div>
+
+                  {/* Unit Price */}
+                  <div className="space-y-3">
+                    <Label htmlFor="unit_price" className="text-base font-semibold text-dark-gray">
+                      Unit Price (Optional)
+                    </Label>
+                    <Input
+                      id="unit_price"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={transactionData.unit_price}
+                      onChange={(e) => setTransactionData({ ...transactionData, unit_price: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter unit price"
+                    />
+                  </div>
+
+                  {/* Reason */}
+                  <div className="space-y-3">
+                    <Label htmlFor="reason" className="text-base font-semibold text-dark-gray">
+                      Reason (Optional)
+                    </Label>
+                    <Input
+                      id="reason"
+                      value={transactionData.reason}
+                      onChange={(e) => setTransactionData({ ...transactionData, reason: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter reason for this transaction"
+                    />
+                  </div>
+
+                  {/* Reference Number */}
+                  <div className="space-y-3">
+                    <Label htmlFor="reference_number" className="text-base font-semibold text-dark-gray">
+                      Reference Number (Optional)
+                    </Label>
+                    <Input
+                      id="reference_number"
+                      value={transactionData.reference_number}
+                      onChange={(e) => setTransactionData({ ...transactionData, reference_number: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="e.g., PO-12345, Invoice-789, etc."
+                    />
+                  </div>
+
+                  {/* Summary */}
+                  {parseInt(transactionData.quantity) > 0 && editingTransaction && (
+                    <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
+                      <h4 className="font-semibold text-dark-gray mb-3">Edit Summary</h4>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Current Stock:</span>
+                          <span className="font-medium">{editingTransaction.inventory_items.current_stock}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Original Quantity:</span>
+                          <span className="font-medium">{editingTransaction.quantity}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">New Quantity:</span>
+                          <span className="font-medium">{transactionData.quantity}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Quantity Difference:</span>
+                          <span className={`font-medium ${parseInt(transactionData.quantity) > editingTransaction.quantity ? 'text-green-600' : 'text-red-600'}`}>
+                            {parseInt(transactionData.quantity) > editingTransaction.quantity ? '+' : ''}{parseInt(transactionData.quantity) - editingTransaction.quantity}
+                          </span>
+                        </div>
+                        {transactionData.unit_price && (
+                          <div className="flex justify-between">
+                            <span className="text-medium-gray">Total Amount:</span>
+                            <span className="font-medium">{formatCurrency(parseFloat(transactionData.unit_price) * parseInt(transactionData.quantity))}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="border-t-2 border-primary/20 p-6 bg-gradient-to-r from-primary/5 to-accent/5 flex-shrink-0">
+                <div className="flex items-center justify-end space-x-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsEditTransactionDialogOpen(false)} 
+                    className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 h-12 px-8"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold h-12 px-8 shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    Update Transaction
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Sales Transaction Dialog */}
+      {isEditSalesTransactionDialogOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsEditSalesTransactionDialogOpen(false)}
+          />
+          
+          {/* Right Side Panel */}
+          <div className="ml-auto h-full w-full max-w-2xl bg-white shadow-2xl transform transition-transform duration-300 ease-in-out">
+            <form onSubmit={handleEditSalesTransaction} className="h-full flex flex-col">
+              {/* Panel Header */}
+              <div className="bg-gradient-to-r from-primary/15 to-accent/15 p-6 border-b-2 border-primary/20 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="bg-primary/20 p-3 rounded-xl shadow-sm">
+                      <Edit className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-primary">Edit Sales Transaction</h2>
+                      <p className="text-dark-gray font-medium mt-1">
+                        {editingSalesTransaction ? `Editing sale #${editingSalesTransaction.id.slice(-8).toUpperCase()}` : "Edit sales transaction details"}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsEditSalesTransactionDialogOpen(false)}
+                    className="h-8 w-8 p-0 hover:bg-primary/10 text-primary hover:text-primary/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Panel Content */}
+              <div className="flex-1 overflow-y-auto p-6">
+                <div className="space-y-6">
+                  {/* Customer Name */}
+                  <div className="space-y-3">
+                    <Label htmlFor="customer_name" className="text-base font-semibold text-dark-gray">
+                      Customer Name *
+                    </Label>
+                    <Input
+                      id="customer_name"
+                      value={salesTransactionData.customer_name}
+                      onChange={(e) => setSalesTransactionData({ ...salesTransactionData, customer_name: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter customer name"
+                      required
+                    />
+                  </div>
+
+                  {/* Customer Phone */}
+                  <div className="space-y-3">
+                    <Label htmlFor="customer_phone" className="text-base font-semibold text-dark-gray">
+                      Customer Phone (Optional)
+                    </Label>
+                    <Input
+                      id="customer_phone"
+                      value={salesTransactionData.customer_phone}
+                      onChange={(e) => setSalesTransactionData({ ...salesTransactionData, customer_phone: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter customer phone number"
+                    />
+                  </div>
+
+                  {/* Payment Mode Toggle */}
+                  <div className="flex items-center gap-2 mb-4">
+                    <Button
+                      type="button"
+                      variant={!useMultiplePaymentsEdit ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setUseMultiplePaymentsEdit(false);
+                        setEditSalesPayments([]);
+                      }}
+                    >
+                      Single Payment
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={useMultiplePaymentsEdit ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setUseMultiplePaymentsEdit(true);
+                        // If switching to multiple payments and we have a single payment, convert it
+                        if (salesTransactionData.payment_method && parseFloat(salesTransactionData.total_amount) > 0) {
+                          setEditSalesPayments([{
+                            id: Date.now().toString(),
+                            method: salesTransactionData.payment_method,
+                            amount: parseFloat(salesTransactionData.total_amount)
+                          }]);
+                        }
+                      }}
+                    >
+                      Multiple Payments
+                    </Button>
+                  </div>
+
+                  {!useMultiplePaymentsEdit && (
+                    <div className="space-y-3">
+                      <Label htmlFor="payment_method" className="text-base font-semibold text-dark-gray">
+                        Payment Method *
+                      </Label>
+                      <Select
+                        value={salesTransactionData.payment_method}
+                        onValueChange={(value) => setSalesTransactionData({ ...salesTransactionData, payment_method: value })}
+                      >
+                        <SelectTrigger className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base">
+                          <SelectValue placeholder="Select payment method" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">💵 Cash</SelectItem>
+                          <SelectItem value="card">💳 Card</SelectItem>
+                          <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                          <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                          <SelectItem value="other">❓ Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  {useMultiplePaymentsEdit && (
+                    <MultiPaymentComponent
+                      payments={editSalesPayments}
+                      onPaymentsChange={setEditSalesPayments}
+                      totalServicePrice={parseFloat(salesTransactionData.total_amount) || 0}
+                    />
+                  )}
+
+                  {/* Total Amount */}
+                  <div className="space-y-3">
+                    <Label htmlFor="total_amount" className="text-base font-semibold text-dark-gray">
+                      Total Amount *
+                    </Label>
+                    <Input
+                      id="total_amount"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={salesTransactionData.total_amount}
+                      onChange={(e) => setSalesTransactionData({ ...salesTransactionData, total_amount: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="Enter total amount"
+                      required
+                    />
+                  </div>
+
+                  {/* Reference Number */}
+                  <div className="space-y-3">
+                    <Label htmlFor="reference_number" className="text-base font-semibold text-dark-gray">
+                      Reference Number (Optional)
+                    </Label>
+                    <Input
+                      id="reference_number"
+                      value={salesTransactionData.reference_number}
+                      onChange={(e) => setSalesTransactionData({ ...salesTransactionData, reference_number: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      placeholder="e.g., Invoice-123, Receipt-456, etc."
+                    />
+                  </div>
+
+                  {/* Summary */}
+                  {editingSalesTransaction && (
+                    <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
+                      <h4 className="font-semibold text-dark-gray mb-3">Edit Summary</h4>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Original Customer:</span>
+                          <span className="font-medium">{editingSalesTransaction.customer_name}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">New Customer:</span>
+                          <span className="font-medium">{salesTransactionData.customer_name}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Original Payment:</span>
+                          <span className="font-medium capitalize">{editingSalesTransaction.payment_method.replace('_', ' ')}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">New Payment:</span>
+                          <span className="font-medium capitalize">{salesTransactionData.payment_method.replace('_', ' ')}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">Original Amount:</span>
+                          <span className="font-medium">{formatCurrency(editingSalesTransaction.total_amount)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-medium-gray">New Amount:</span>
+                          <span className="font-medium">{formatCurrency(parseFloat(salesTransactionData.total_amount) || 0)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Panel Footer */}
+              <div className="border-t-2 border-primary/20 p-6 bg-gradient-to-r from-primary/5 to-accent/5 flex-shrink-0">
+                <div className="flex items-center justify-end space-x-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsEditSalesTransactionDialogOpen(false)} 
+                    className="border-2 border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/30 h-12 px-8"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold h-12 px-8 shadow-lg hover:shadow-xl transition-all duration-200"
+                  >
+                    Update Sales Transaction
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Inventory Receipt Dialog */}
       <InventoryReceiptDialog
         isOpen={isReceiptOpen}
@@ -2654,6 +3659,139 @@ export default function Inventory() {
         transaction={selectedTransaction}
         salesTransaction={selectedSalesTransaction}
       />
+
+      {/* Delete Confirmation Dialog */}
+      {isDeleteDialogOpen && itemToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setIsDeleteDialogOpen(false)}
+          />
+          
+          {/* Dialog */}
+          <div className="relative bg-white rounded-lg shadow-2xl max-w-md w-full mx-4 transform transition-all duration-300">
+            <div className="p-6">
+              {/* Header */}
+              <div className="flex items-center gap-3 mb-4">
+                <div className="bg-red-100 p-3 rounded-full">
+                  <Trash2 className="h-6 w-6 text-red-600" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">Delete Inventory Item</h2>
+                  <p className="text-gray-600">This action cannot be undone</p>
+                </div>
+              </div>
+
+              {/* Item Info */}
+              <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                <h3 className="font-semibold text-gray-900 mb-2">Item Details:</h3>
+                <div className="space-y-1 text-sm text-gray-600">
+                  <div><span className="font-medium">Name:</span> {itemToDelete.name}</div>
+                  <div><span className="font-medium">Current Stock:</span> {itemToDelete.current_stock}</div>
+                  <div><span className="font-medium">Unit Price:</span> {formatCurrency(itemToDelete.unit_price)}</div>
+                </div>
+              </div>
+
+              {/* Dependencies Warning */}
+              {(hasTransactions || hasServiceUsage) && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5" />
+                    <div>
+                      <h4 className="font-semibold text-yellow-800 mb-2">Dependencies Found:</h4>
+                      <ul className="text-sm text-yellow-700 space-y-1">
+                        {hasTransactions && (
+                          <li>• This item has transaction history</li>
+                        )}
+                        {hasServiceUsage && (
+                          <li>• This item is used in services</li>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Delete Options */}
+              <div className="space-y-4 mb-6">
+                <div className="space-y-3">
+                  <Label className="text-base font-semibold text-gray-900">Choose deletion method:</Label>
+                  
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3 p-3 border border-gray-200 rounded-lg">
+                      <input
+                        type="radio"
+                        id="delete-without-history"
+                        name="deleteOption"
+                        checked={!deleteWithHistory}
+                        onChange={() => setDeleteWithHistory(false)}
+                        className="mt-1"
+                      />
+                      <div className="flex-1">
+                        <label htmlFor="delete-without-history" className="font-medium text-gray-900 cursor-pointer">
+                          Delete item only
+                        </label>
+                        <p className="text-sm text-gray-600 mt-1">
+                          Keep transaction history intact. Only works if no transactions exist.
+                        </p>
+                        {hasTransactions && (
+                          <p className="text-sm text-red-600 mt-1 font-medium">
+                            ⚠️ Not available - item has transaction history
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3 p-3 border border-gray-200 rounded-lg">
+                      <input
+                        type="radio"
+                        id="delete-with-history"
+                        name="deleteOption"
+                        checked={deleteWithHistory}
+                        onChange={() => setDeleteWithHistory(true)}
+                        className="mt-1"
+                      />
+                      <div className="flex-1">
+                        <label htmlFor="delete-with-history" className="font-medium text-gray-900 cursor-pointer">
+                          Delete item and transaction history
+                        </label>
+                        <p className="text-sm text-gray-600 mt-1">
+                          Permanently removes the item and all its transaction records.
+                        </p>
+                        {hasTransactions && (
+                          <p className="text-sm text-red-600 mt-1 font-medium">
+                            ⚠️ This will delete all transaction history
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => setIsDeleteDialogOpen(false)}
+                  className="border-gray-300 text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleDelete}
+                  disabled={!deleteWithHistory && hasTransactions}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  {deleteWithHistory ? 'Delete All' : 'Delete Item'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Shopping Cart Sidebar */}
       <div className={`fixed inset-y-0 right-0 w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out z-50 flex flex-col ${isCartOpen ? 'translate-x-0' : 'translate-x-full'}`}>
@@ -2903,25 +4041,68 @@ export default function Inventory() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="paymentMethod" className="text-sm font-medium">
-                    Payment Method
-                  </Label>
-                  <Select 
-                    value={checkoutData.paymentMethod} 
-                    onValueChange={(value) => setCheckoutData({ ...checkoutData, paymentMethod: value })}
+                {/* Payment Mode Toggle */}
+                <div className="flex items-center gap-2 mb-4">
+                  <Button
+                    type="button"
+                    variant={!useMultiplePayments ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => {
+                      setUseMultiplePayments(false);
+                      setCheckoutPayments([]);
+                    }}
                   >
-                    <SelectTrigger className="h-11">
-                      <SelectValue placeholder="Select payment method" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cash">💵 Cash</SelectItem>
-                      <SelectItem value="card">💳 Card</SelectItem>
-                      <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
-                      <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    Single Payment
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={useMultiplePayments ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => {
+                      setUseMultiplePayments(true);
+                      // If switching to multiple payments and we have a single payment, convert it
+                      if (checkoutData.paymentMethod && cart.total > 0) {
+                        setCheckoutPayments([{
+                          id: Date.now().toString(),
+                          method: checkoutData.paymentMethod,
+                          amount: cart.total
+                        }]);
+                      }
+                    }}
+                  >
+                    Multiple Payments
+                  </Button>
                 </div>
+
+                {!useMultiplePayments && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="paymentMethod" className="text-sm font-medium">
+                      Payment Method
+                    </Label>
+                    <Select 
+                      value={checkoutData.paymentMethod} 
+                      onValueChange={(value) => setCheckoutData({ ...checkoutData, paymentMethod: value })}
+                    >
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder="Select payment method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="cash">💵 Cash</SelectItem>
+                        <SelectItem value="card">💳 Card</SelectItem>
+                        <SelectItem value="mobile_money">📱 Mobile Money</SelectItem>
+                        <SelectItem value="bank_transfer">🏦 Bank Transfer</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {useMultiplePayments && (
+                  <MultiPaymentComponent
+                    payments={checkoutPayments}
+                    onPaymentsChange={setCheckoutPayments}
+                    totalServicePrice={cart.total}
+                  />
+                )}
                 
                 <div className="grid gap-2">
                   <Label htmlFor="referenceNumber" className="text-sm font-medium">
