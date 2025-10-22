@@ -77,6 +77,7 @@ interface ReportSummary {
     credit: number;
     other: number;
   };
+  closing_cash_amount: number;
   worker_count: number;
   service_count: number;
   inventory_sales_count: number;
@@ -333,6 +334,24 @@ const DailyReports: React.FC = () => {
         // Don't fail the whole report for inventory sales error
       }
 
+      // Fetch sales payments for multiple payment methods in inventory sales
+      const inventorySaleIds = inventorySales?.map(sale => sale.id) || [];
+      let salesPayments: any[] = [];
+      
+      if (inventorySaleIds.length > 0) {
+        const { data: payments, error: salesPaymentsError } = await supabase
+          .from('sales_payments' as any)
+          .select('sale_id, payment_method, amount')
+          .in('sale_id', inventorySaleIds);
+          
+        if (salesPaymentsError) {
+          console.error('Error fetching sales payments:', salesPaymentsError);
+        } else {
+          salesPayments = payments || [];
+          console.log('Fetched sales payments:', salesPayments);
+        }
+      }
+
       // Fetch tips for the selected date - use local timezone date string
       const selectedDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const { data: tips, error: tipsError } = await supabase
@@ -416,10 +435,32 @@ const DailyReports: React.FC = () => {
         
         // Process inventory payment breakdown
         inventorySales.forEach(sale => {
-          const paymentMethod = sale.payment_method || 'cash';
-          if (paymentMethod in inventoryPaymentBreakdown) {
-            inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += sale.total_amount || 0;
+          // Handle multiple payment methods for inventory sales
+          if (sale.payment_method === 'multiple' && salesPayments) {
+            // For sales with multiple payments, use the sales_payments data
+            const salePaymentMethods = salesPayments.filter(sp => sp.sale_id === sale.id);
+            salePaymentMethods.forEach(payment => {
+              const paymentMethod = payment.payment_method || 'cash';
+              if (paymentMethod in inventoryPaymentBreakdown) {
+                inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += payment.amount || 0;
+              }
+            });
+          } else {
+            // For single payment method sales
+            const paymentMethod = sale.payment_method || 'cash';
+            if (paymentMethod in inventoryPaymentBreakdown) {
+              inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += sale.total_amount || 0;
+            }
           }
+        });
+        
+        // Debug: Log inventory payment breakdown
+        console.log('Inventory payment breakdown:', {
+          totalInventorySales,
+          inventoryPaymentBreakdown,
+          salesPaymentsCount: salesPayments.length,
+          inventorySalesCount: inventorySales.length,
+          multiplePaymentSales: inventorySales.filter(sale => sale.payment_method === 'multiple').length
         });
       }
 
@@ -614,6 +655,19 @@ const DailyReports: React.FC = () => {
       
       // Daily report summary calculation working correctly
       
+      // Combine all payment breakdowns into the main payment breakdown
+      const combinedPaymentBreakdown = {
+        cash: paymentBreakdown.cash + inventoryPaymentBreakdown.cash + tipsPaymentBreakdown.cash,
+        card: paymentBreakdown.card + inventoryPaymentBreakdown.card + tipsPaymentBreakdown.card,
+        mobile_money: paymentBreakdown.mobile_money + inventoryPaymentBreakdown.mobile_money + tipsPaymentBreakdown.mobile_money,
+        bank_transfer: paymentBreakdown.bank_transfer + inventoryPaymentBreakdown.bank_transfer + tipsPaymentBreakdown.bank_transfer,
+        credit: paymentBreakdown.credit + inventoryPaymentBreakdown.credit + tipsPaymentBreakdown.credit,
+        other: paymentBreakdown.other + inventoryPaymentBreakdown.other + tipsPaymentBreakdown.other,
+      };
+
+      // Calculate closing cash (services cash + inventory cash, excluding tips)
+      const closingCashAmount = (paymentBreakdown.cash + inventoryPaymentBreakdown.cash) - totalCommission - totalExternalWorkerPayments - totalExpenses;
+      
       setSummary({
         total_services_amount: totalServicesAmount,
         total_commission: totalCommission,
@@ -621,9 +675,10 @@ const DailyReports: React.FC = () => {
         total_external_worker_payments: totalExternalWorkerPayments,
         total_inventory_sales: totalInventorySales,
         total_tips: totalTips,
-        payment_breakdown: paymentBreakdown,
+        payment_breakdown: combinedPaymentBreakdown,
         inventory_payment_breakdown: inventoryPaymentBreakdown,
         tips_payment_breakdown: tipsPaymentBreakdown,
+        closing_cash_amount: closingCashAmount,
         worker_count: reportDataArray.length,
         service_count: services?.length || 0,
         inventory_sales_count: inventorySales?.length || 0,
@@ -660,7 +715,9 @@ const DailyReports: React.FC = () => {
           expectedCommission: expectedCommission,
           commissionDifference: totalCommission - expectedCommission,
           impactOnClosingCash: (totalCommission - expectedCommission)
-        }
+        },
+        combinedPaymentBreakdown: combinedPaymentBreakdown,
+        closingCashAmount: closingCashAmount
       });
 
       // Debug: Log individual services to see if any have unexpected cash amounts
@@ -1009,13 +1066,7 @@ const DailyReports: React.FC = () => {
                         <div className="text-center">
                           <p className="text-xs text-green-600 font-medium mb-1">Physical Cash Only</p>
                           <p className="text-lg font-bold text-green-700">
-                            {formatCurrency(
-                              (summary.payment_breakdown.cash + 
-                              summary.inventory_payment_breakdown.cash) - 
-                              summary.total_commission - 
-                              summary.total_external_worker_payments - 
-                              summary.total_expenses
-                            )}
+                            {formatCurrency(summary.closing_cash_amount)}
                           </p>
                           <p className="text-xs text-green-600 mt-1">
                             Net Cash After All Payments
@@ -1405,14 +1456,7 @@ const DailyReports: React.FC = () => {
                       <div className="text-center">
                         <p className="text-xs text-green-600 font-medium mb-1">Net Cash After All Deductions</p>
                         <p className="text-2xl font-bold text-green-700">
-                          {formatCurrency(
-                            (summary.payment_breakdown.cash + 
-                            summary.inventory_payment_breakdown.cash - 
-                            summary.total_tips) - 
-                            summary.total_commission - 
-                            summary.total_external_worker_payments - 
-                            summary.total_expenses
-                          )}
+                          {formatCurrency(summary.closing_cash_amount)}
                         </p>
                         <p className="text-xs text-green-600 mt-1">
                           Net Cash After All Deductions
