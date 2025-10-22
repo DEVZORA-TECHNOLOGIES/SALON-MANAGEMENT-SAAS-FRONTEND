@@ -29,6 +29,7 @@ import FinancialAnalytics from "./pages/FinancialAnalytics";
 import Expenses from "./pages/Expenses";
 import ServiceTemplates from "./pages/ServiceTemplates";
 import DailyReports from "./pages/DailyReports";
+import WeeklyReports from "./pages/WeeklyReports";
 import MonthlyReports from "./pages/MonthlyReports";
 import TipsManagement from "./pages/TipsManagement";
 import { PWAInstallPrompt } from "./components/pwa/PWAInstallPrompt";
@@ -122,6 +123,11 @@ function AppContent() {
             <Route path="/daily-reports" element={
               <PageAccessControl profile={profile} pageKey="daily-reports">
                 <DailyReports />
+              </PageAccessControl>
+            } />
+            <Route path="/weekly-reports" element={
+              <PageAccessControl profile={profile} pageKey="weekly-reports">
+                <WeeklyReports />
               </PageAccessControl>
             } />
             <Route path="/monthly-reports" element={

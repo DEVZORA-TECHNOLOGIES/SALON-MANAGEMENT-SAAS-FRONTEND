@@ -74,6 +74,12 @@ const secondaryNavigationItems = [
     label: 'Daily Reports'
   },
   {
+    name: 'Weekly Reports',
+    href: '/weekly-reports',
+    icon: BarChart3,
+    label: 'Weekly Reports'
+  },
+  {
     name: 'Monthly Reports',
     href: '/monthly-reports',
     icon: FileText,
