@@ -42,9 +42,6 @@ const allMenuItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard, pageKey: "dashboard", adminOnly: true },
   { title: "Services", url: "/services", icon: ClipboardList, pageKey: "services", adminOnly: false },
   { title: "Service Templates", url: "/service-templates", icon: Scissors, pageKey: "service-templates", adminOnly: false },
-  { title: "Daily Reports", url: "/daily-reports", icon: BarChart3, pageKey: "daily-reports", adminOnly: false },
-  { title: "Weekly Reports", url: "/weekly-reports", icon: BarChart3, pageKey: "weekly-reports", adminOnly: false },
-  { title: "Monthly Reports", url: "/monthly-reports", icon: Calendar, pageKey: "monthly-reports", adminOnly: false },
   { title: "Tips Management", url: "/tips-management", icon: Gift, pageKey: "tips-management", adminOnly: false },
   { title: "Periodic Services", url: "/periodic-services", icon: Repeat, pageKey: "periodic-services", adminOnly: false },
   { title: "Customers", url: "/customers", icon: Users, pageKey: "customers", adminOnly: false },
@@ -52,6 +49,13 @@ const allMenuItems = [
   { title: "Inventory", url: "/inventory", icon: Package, pageKey: "inventory", adminOnly: false },
   { title: "Expenses", url: "/expenses", icon: Receipt, pageKey: "expenses", adminOnly: false },
   { title: "Alerts", url: "/alerts", icon: AlertTriangle, pageKey: "alerts", adminOnly: false },
+];
+
+// Special Reports section with enhanced styling
+const reportsItems = [
+  { title: "Daily Reports", url: "/daily-reports", icon: BarChart3, pageKey: "daily-reports", adminOnly: false, isSpecial: true },
+  { title: "Weekly Reports", url: "/weekly-reports", icon: BarChart3, pageKey: "weekly-reports", adminOnly: false, isSpecial: true },
+  { title: "Monthly Reports", url: "/monthly-reports", icon: Calendar, pageKey: "monthly-reports", adminOnly: false, isSpecial: false },
 ];
 
 const adminItems = [
@@ -84,6 +88,14 @@ export function AppSidebar() {
     return canAccess(item.pageKey);
   });
 
+  // Filter reports items based on user permissions
+  const filteredReportsItems = reportsItems.filter(item => {
+    if (isLoading) {
+      return !item.adminOnly || isAdmin(profile);
+    }
+    return canAccess(item.pageKey);
+  });
+
   // Filter admin items based on user permissions
   const filteredAdminItems = adminItems.filter(item => {
     if (isLoading) {
@@ -97,10 +109,16 @@ export function AppSidebar() {
     return currentPath.startsWith(path);
   };
 
-  const getNavCls = ({ isActive }: { isActive: boolean }) =>
-    isActive 
+  const getNavCls = ({ isActive, isSpecial = false }: { isActive: boolean; isSpecial?: boolean }) => {
+    if (isSpecial) {
+      return isActive 
+        ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white font-semibold shadow-lg border border-blue-400" 
+        : "bg-gradient-to-r from-blue-50 to-purple-50 text-blue-700 font-medium border border-blue-200 hover:from-blue-100 hover:to-purple-100 hover:shadow-md transition-all duration-200";
+    }
+    return isActive 
       ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium" 
       : "hover:bg-sidebar-accent/50";
+  };
 
   return (
     <Sidebar
@@ -158,6 +176,36 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {/* Special Reports Section */}
+        {!isLoading && filteredReportsItems.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-blue-600 font-semibold">📊 Reports & Analytics</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {filteredReportsItems.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <NavLink 
+                        to={item.url} 
+                        end={item.url === "/"}
+                        className={({ isActive }) => getNavCls({ isActive, isSpecial: item.isSpecial })}
+                      >
+                        <item.icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                        {item.isSpecial && (
+                          <span className="ml-auto text-xs bg-blue-200 text-blue-800 px-2 py-0.5 rounded-full font-medium">
+                            ★
+                          </span>
+                        )}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         {!isLoading && filteredAdminItems.length > 0 && (
           <SidebarGroup>
