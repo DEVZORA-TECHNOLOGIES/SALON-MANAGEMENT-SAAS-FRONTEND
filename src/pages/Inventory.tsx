@@ -1061,6 +1061,58 @@ export default function Inventory() {
     setIsSalesReceiptOpen(true);
   };
 
+  const handleDeleteSalesTransaction = async (sale: SalesTransaction) => {
+    if (!confirm(`Are you sure you want to delete this sale for ${sale.customer_name}? This will also delete all related items and payments.`)) {
+      return;
+    }
+
+    try {
+      // First delete related sales_items
+      const { error: itemsError } = await supabase
+        .from("sales_items" as any)
+        .delete()
+        .eq("sale_id", sale.id);
+
+      if (itemsError) {
+        console.error("Error deleting sales items:", itemsError);
+      }
+
+      // Delete related sales_payments
+      const { error: paymentsError } = await supabase
+        .from("sales_payments" as any)
+        .delete()
+        .eq("sale_id", sale.id);
+
+      if (paymentsError) {
+        console.error("Error deleting sales payments:", paymentsError);
+      }
+
+      // Delete the sale transaction itself
+      const { error: saleError } = await supabase
+        .from("sales_transactions" as any)
+        .delete()
+        .eq("id", sale.id);
+
+      if (saleError) throw saleError;
+
+      toast({
+        title: "✅ Sale Deleted",
+        description: `Sale for ${sale.customer_name} has been deleted successfully.`,
+        className: "bg-green-50 border-green-200 text-green-800",
+      });
+
+      // Refresh data
+      fetchData();
+    } catch (error) {
+      console.error("Error deleting sale:", error);
+      toast({
+        title: "❌ Delete Failed",
+        description: "Failed to delete the sale. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const openEditTransactionDialog = (transaction: Transaction) => {
     setEditingTransaction(transaction);
     setTransactionData({
@@ -2485,6 +2537,15 @@ export default function Inventory() {
                             >
                               <Receipt className="h-4 w-4 mr-2" />
                               View Receipt
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleDeleteSalesTransaction(sale)}
+                              className="text-destructive hover:text-destructive/80 hover:bg-destructive/15 border border-destructive/20 hover:border-destructive/30 transition-all duration-200"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
                             </Button>
                           </div>
                         </div>
