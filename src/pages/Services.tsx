@@ -22,6 +22,8 @@ import { extendedServiceValidation, ExtendedServiceFormData, serviceExpenseValid
 import { secureFormSubmit, secureInput } from "@/utils/security";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileServicesLayout } from "@/components/mobile/MobileServicesLayout";
+import { sendClientNotificationEmail, getMarketingTeamEmail } from "@/utils/clientNotification";
+import { sendClientFollowUpEmail as sendBackendEmail } from "@/utils/emailServer";
 
 interface Service {
   id: string;
@@ -479,6 +481,37 @@ export default function Services() {
         }
 
         toast({ title: "Success", description: "Service updated successfully" });
+        
+        // Send email notification if service status was changed to completed
+        if (formData.status === 'completed' && editingService?.status !== 'completed') {
+          try {
+            // Get customer details
+            const customer = customers.find(c => c.id === serviceData.customer_id);
+            if (customer) {
+              console.log('🔔 Service status changed to completed - sending email notification...');
+              
+              const clientDetails = {
+                name: customer.name,
+                phone: customer.phone || null,
+                email: customer.email || null,
+                serviceName: formData.service_name,
+                serviceCategory: formData.service_category,
+                servicePrice: formData.service_price,
+                serviceDate: formData.date_time
+              };
+
+              const emailResult = await sendBackendEmail(clientDetails);
+              
+              if (emailResult.success) {
+                console.log('✅ Email sent for status change to completed');
+              } else {
+                console.warn('⚠️ Email notification failed for status change:', emailResult.message);
+              }
+            }
+          } catch (emailError) {
+            console.error('Error sending email for status change:', emailError);
+          }
+        }
       } else {
         const { data: newService, error } = await supabase
           .from("services")
@@ -527,6 +560,37 @@ export default function Services() {
         }
 
         toast({ title: "Success", description: "Service created successfully" });
+        
+        // Send email notification if service is completed when created
+        if (formData.status === 'completed') {
+          try {
+            // Get customer details
+            const customer = customers.find(c => c.id === newService.customer_id);
+            if (customer) {
+              console.log('🔔 Service created with completed status - sending email notification...');
+              
+              const clientDetails = {
+                name: customer.name,
+                phone: customer.phone || null,
+                email: customer.email || null,
+                serviceName: formData.service_name,
+                serviceCategory: formData.service_category,
+                servicePrice: formData.service_price,
+                serviceDate: formData.date_time
+              };
+
+              const emailResult = await sendBackendEmail(clientDetails);
+              
+              if (emailResult.success) {
+                console.log('✅ Email sent for newly created completed service');
+              } else {
+                console.warn('⚠️ Email notification failed for new service:', emailResult.message);
+              }
+            }
+          } catch (emailError) {
+            console.error('Error sending email for new service:', emailError);
+          }
+        }
         
         // Calculate worker earnings if staff member is assigned and service is completed
         if (formData.staff_member_id && formData.status === 'completed') {
@@ -1064,6 +1128,79 @@ export default function Services() {
         } catch (earningsError) {
           console.warn('Warning: Failed to update worker earnings:', earningsError);
           // Don't fail the service completion for earnings update failure
+        }
+      }
+
+      // Send client notification email with WhatsApp link
+      console.log('🔔 Checking if email notification should be sent...');
+      console.log('Service customer data:', service.customers);
+      
+      if (!service.customers) {
+        console.warn('⚠️ No customer data found for service. Email notification skipped.');
+      } else {
+        console.log('✅ Customer data found, proceeding with email notification...');
+        try {
+          const marketingEmail = getMarketingTeamEmail();
+          console.log('📧 Marketing team email:', marketingEmail ? 'Configured' : 'NOT configured');
+          
+          if (marketingEmail) {
+            toast({
+              title: 'Sending notification...',
+              description: 'Preparing follow-up email...',
+            });
+
+            const clientDetails = {
+              name: service.customers.name,
+              phone: service.customers.phone || null,
+              email: service.customers.email || null,
+              serviceName: service.service_name,
+              serviceCategory: service.service_category,
+              servicePrice: service.service_price,
+              serviceDate: service.date_time
+            };
+
+            console.log('📤 Sending follow-up email for client:', {
+              customer: clientDetails.name,
+              service: clientDetails.serviceName,
+              hasPhone: !!clientDetails.phone,
+              hasEmail: !!clientDetails.email
+            });
+
+            // Use the backend-style email sending (similar to reference implementation)
+            const emailResult = await sendBackendEmail(clientDetails);
+
+            if (emailResult.success) {
+              toast({
+                title: 'Follow-up sent',
+                description: `Email sent to marketing team for ${clientDetails.name}`,
+              });
+              console.log('✅ Follow-up email sent successfully');
+            } else {
+              toast({
+                title: 'Email send failed',
+                description: emailResult.message || 'Could not send email',
+                variant: 'destructive',
+              });
+              console.error('❌ Failed to send follow-up email:', emailResult.message);
+            }
+          } else {
+            toast({
+              title: 'Marketing email not set',
+              description: 'Add VITE_MARKETING_TEAM_EMAIL to .env.local and restart the server.',
+              variant: 'destructive',
+            });
+            console.error('❌ Marketing team email not configured.');
+            console.error('Create .env.local in project root with: VITE_MARKETING_TEAM_EMAIL=hammyckluz@gmail.com');
+            console.error('Current getEnvVar(\'VITE_MARKETING_TEAM_EMAIL\'):', getMarketingTeamEmail());
+          }
+        } catch (emailError) {
+          toast({
+            title: 'Notification error',
+            description: emailError instanceof Error ? emailError.message : 'Unknown error',
+            variant: 'destructive',
+          });
+          console.error('❌ Error sending client notification email:', emailError);
+          // Don't fail the service completion for email notification failure
         }
       }
 
