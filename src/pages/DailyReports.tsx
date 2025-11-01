@@ -176,16 +176,204 @@ const DailyReports: React.FC = () => {
           servicePayments = payments || [];
         }
       }
+      
+      // CRITICAL: Fetch tips BEFORE processing service payments to exclude tips from service payments
+      // This prevents tips from being counted as service payments
+      // NOTE: We also check for orphaned tips (tips that were in service_payments but deleted from tips table)
+      const selectedDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const { data: tipsForValidation, error: tipsValidationError } = await supabase
+        .from('tips' as any)
+        .select('service_id, tip_amount, payment_method, created_at')
+        .eq('tip_date', selectedDateStr);
+      
+      // Create a map of tips by service_id to quickly check if a payment matches a tip
+      const tipsByServiceId = new Map();
+      const allTipAmounts = new Set<number>(); // Track all tip amounts for heuristic detection
+      if (tipsForValidation) {
+        tipsForValidation.forEach(tip => {
+          const tipAmount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+          allTipAmounts.add(tipAmount);
+          if (!tipsByServiceId.has(tip.service_id)) {
+            tipsByServiceId.set(tip.service_id, []);
+          }
+          tipsByServiceId.get(tip.service_id).push({
+            amount: tipAmount,
+            payment_method: tip.payment_method
+          });
+        });
+      }
+      
+      // Also check ALL tips (not just for this date) to catch tips that might have wrong dates
+      // This helps identify orphaned tip entries in service_payments
+      const { data: allTipsForOrphanDetection } = await supabase
+        .from('tips' as any)
+        .select('service_id, tip_amount, payment_method')
+        .in('service_id', serviceIds); // Only tips for services on this date
+      
+      // Add all tips to the map, regardless of date
+      if (allTipsForOrphanDetection) {
+        allTipsForOrphanDetection.forEach(tip => {
+          const tipAmount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+          allTipAmounts.add(tipAmount);
+          if (!tipsByServiceId.has(tip.service_id)) {
+            tipsByServiceId.set(tip.service_id, []);
+          }
+          // Check if this tip is already in the map to avoid duplicates
+          const existingTips = tipsByServiceId.get(tip.service_id);
+          const alreadyExists = existingTips.some((t: any) => 
+            Math.abs(t.amount - tipAmount) < 0.01 && t.payment_method === tip.payment_method
+          );
+          if (!alreadyExists) {
+            tipsByServiceId.get(tip.service_id).push({
+              amount: tipAmount,
+              payment_method: tip.payment_method
+            });
+          }
+        });
+      }
+      
+      // CRITICAL: Also fetch ALL tips in the system (regardless of service) to build a comprehensive tip amount registry
+      // This helps identify orphaned tips that were deleted from tips table but still exist in service_payments
+      // We'll use this as a reference to detect suspicious payments that match common tip amounts
+      const { data: allTipsInSystem } = await supabase
+        .from('tips' as any)
+        .select('tip_amount')
+        .gte('created_at', new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()); // Last 90 days of tips
+      
+      if (allTipsInSystem) {
+        allTipsInSystem.forEach(tip => {
+          const tipAmount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+          allTipAmounts.add(tipAmount);
+        });
+      }
+      
+      console.log('Tips validation data:', {
+        tipsForSelectedDate: tipsForValidation?.length || 0,
+        allTipsForServices: allTipsForOrphanDetection?.length || 0,
+        tipsByServiceId: Array.from(tipsByServiceId.entries()).map(([id, tips]) => ({
+          serviceId: id,
+          tipsCount: (tips as any[]).length,
+          tips: tips
+        })),
+        allUniqueTipAmounts: Array.from(allTipAmounts)
+      });
+      
+      // CRITICAL: FILTER OUT tips from service payments
+      // 1. Check if payment matches a tip in tips table
+      // 2. Check if payment looks like a tip (orphaned tip data in service_payments)
+      // 3. Check if payment amount matches tip amounts for that service
+      const filteredServicePayments = servicePayments.filter(payment => {
+        const serviceTips = tipsByServiceId.get(payment.service_id) || [];
+        const paymentAmount = typeof payment.amount === 'string' ? parseFloat(payment.amount) : Number(payment.amount) || 0;
+        
+        // Method 1: Check if this payment exactly matches a tip (same service_id, amount, and payment_method)
+        const matchesExactTip = serviceTips.some(tip => 
+          Math.abs(tip.amount - paymentAmount) < 0.01 && // Allow for floating point rounding
+          tip.payment_method === payment.payment_method
+        );
+        
+        if (matchesExactTip) {
+          console.warn('⚠️ Excluding tip from service payments (exact match):', {
+            serviceId: payment.service_id,
+            paymentMethod: payment.payment_method,
+            amount: paymentAmount,
+            reason: 'This payment exactly matches a tip in the tips table'
+          });
+          return false; // Exclude this payment
+        }
+        
+        // Method 2: Check if this payment matches any tip amount (orphaned tip detection)
+        // This catches cases where tips were stored as service_payments but tip was deleted from tips table
+        const matchesTipAmount = serviceTips.some(tip => 
+          Math.abs(tip.amount - paymentAmount) < 0.01
+        );
+        
+        // Method 3: Heuristic detection for orphaned tips (tips deleted from tips table but still in service_payments)
+        // If payment amount matches ANY known tip amount for this service, it's likely an orphaned tip
+        if (matchesTipAmount && serviceTips.length > 0) {
+          console.warn('⚠️ Excluding orphaned tip from service payments (amount match):', {
+            serviceId: payment.service_id,
+            paymentMethod: payment.payment_method,
+            paymentAmount: paymentAmount,
+            matchingTipAmounts: serviceTips.map(t => t.amount),
+            reason: 'Payment amount matches tip amount - likely orphaned tip in service_payments'
+          });
+          return false; // Exclude this payment
+        }
+        
+        // Method 4: Heuristic - check if payment amount matches any tip amount in the system
+        // This catches orphaned tips even if there's no matching tip record for this service
+        const matchesAnyTipAmount = Array.from(allTipAmounts).some(tipAmount => 
+          Math.abs(tipAmount - paymentAmount) < 0.01
+        );
+        
+        if (matchesAnyTipAmount) {
+          // Get the service to check service_price for additional validation
+          const service = services?.find(s => s.id === payment.service_id);
+          const servicePrice = service?.service_price || 0;
+          
+          // If payment amount matches a tip amount AND is significantly smaller than service price,
+          // it's almost certainly an orphaned tip that was incorrectly stored as a service payment
+          if (paymentAmount < servicePrice * 0.5 && servicePrice > 0) {
+            console.warn('⚠️ Excluding suspected orphaned tip from service payments (heuristic match):', {
+              serviceId: payment.service_id,
+              paymentMethod: payment.payment_method,
+              paymentAmount: paymentAmount,
+              servicePrice: servicePrice,
+              matchingTipAmount: Array.from(allTipAmounts).find(ta => Math.abs(ta - paymentAmount) < 0.01),
+              reason: 'Payment amount matches tip amount in system and is significantly smaller than service price - likely orphaned tip'
+            });
+            return false; // Exclude this payment
+          }
+        }
+        
+        return true; // Include this payment
+      });
 
-      console.log('Service payments for daily report:', {
+      // Calculate statistics before and after filtering
+      const totalPaymentAmountBeforeFilter = servicePayments.reduce((sum, p) => {
+        const amount = typeof p.amount === 'string' ? parseFloat(p.amount) : Number(p.amount) || 0;
+        return sum + amount;
+      }, 0);
+      
+      const totalPaymentAmountAfterFilter = filteredServicePayments.reduce((sum, p) => {
+        const amount = typeof p.amount === 'string' ? parseFloat(p.amount) : Number(p.amount) || 0;
+        return sum + amount;
+      }, 0);
+      
+      const excludedPaymentAmount = totalPaymentAmountBeforeFilter - totalPaymentAmountAfterFilter;
+      
+      console.log('Service payments for daily report (WITH TIP FILTERING):', {
         serviceIds: serviceIds,
-        paymentsCount: servicePayments.length,
-        payments: servicePayments.map(p => ({
+        totalPaymentsCount: servicePayments.length,
+        filteredPaymentsCount: filteredServicePayments.length,
+        excludedTipsCount: servicePayments.length - filteredServicePayments.length,
+        totalPaymentAmountBeforeFilter,
+        totalPaymentAmountAfterFilter,
+        excludedPaymentAmount,
+        tipsByServiceId: Array.from(tipsByServiceId.entries()).map(([id, tips]) => ({
+          serviceId: id,
+          tipsCount: (tips as any[]).length,
+          tips: tips
+        })),
+        filteredPayments: filteredServicePayments.map(p => ({
           serviceId: p.service_id,
           method: p.payment_method,
           amount: p.amount
+        })),
+        excludedPayments: servicePayments.filter(p => {
+          const payment = filteredServicePayments.find(fp => fp.service_id === p.service_id && fp.amount === p.amount && fp.payment_method === p.payment_method);
+          return !payment;
+        }).map(p => ({
+          serviceId: p.service_id,
+          method: p.payment_method,
+          amount: p.amount,
+          reason: 'Excluded as tip'
         }))
       });
+      
+      // Use filtered service payments (tips excluded)
+      servicePayments = filteredServicePayments;
 
       // Note: Periodic services are no longer included in daily reports
       // Only individual session completions (which create service records) should appear
@@ -352,12 +540,13 @@ const DailyReports: React.FC = () => {
         }
       }
 
-      // Fetch tips for the selected date - use local timezone date string
-      const selectedDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const { data: tips, error: tipsError } = await supabase
+      // Fetch tips for the selected date - use the same date string we used for validation
+      // Note: tipsForValidation was already fetched above for filtering service payments
+      const { data: tipsFull, error: tipsError } = await supabase
         .from('tips' as any)
         .select(`
           id, 
+          service_id,
           customer_name, 
           service_name, 
           tip_amount, 
@@ -368,6 +557,9 @@ const DailyReports: React.FC = () => {
         `)
         .eq('tip_date', selectedDateStr)
         .order('created_at');
+      
+      // Use the full tips data for reporting
+      const tips = tipsFull;
 
       // Debug: Log the date boundaries and tips query details
       console.log('Daily report date boundaries:', {
@@ -466,14 +658,56 @@ const DailyReports: React.FC = () => {
 
       // Calculate total tips and payment breakdown
       if (tips) {
-        totalTips = tips.reduce((sum, tip) => sum + (tip.tip_amount || 0), 0);
+        totalTips = tips.reduce((sum, tip) => {
+          const amount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+          return sum + amount;
+        }, 0);
         
         // Process tips payment breakdown
         tips.forEach(tip => {
-          const paymentMethod = tip.payment_method || 'cash';
-          if (paymentMethod in tipsPaymentBreakdown) {
-            tipsPaymentBreakdown[paymentMethod as keyof typeof tipsPaymentBreakdown] += tip.tip_amount || 0;
+          // Ensure tip_amount is a number to avoid string concatenation
+          const tipAmount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+          
+          // Normalize payment method to match breakdown keys
+          let paymentMethod = (tip.payment_method || 'cash').toLowerCase().trim();
+          
+          // Handle variations of payment method names
+          if (paymentMethod === 'mobile money' || paymentMethod === 'mobilemoney' || paymentMethod === 'momo') {
+            paymentMethod = 'mobile_money';
           }
+          if (paymentMethod === 'bank transfer' || paymentMethod === 'banktransfer') {
+            paymentMethod = 'bank_transfer';
+          }
+          
+          // Only add to payment breakdown if the method exists in the breakdown object
+          if (paymentMethod in tipsPaymentBreakdown) {
+            const currentAmount = tipsPaymentBreakdown[paymentMethod as keyof typeof tipsPaymentBreakdown] || 0;
+            tipsPaymentBreakdown[paymentMethod as keyof typeof tipsPaymentBreakdown] = currentAmount + tipAmount;
+          } else {
+            // Log warning for unmapped payment methods
+            console.warn(`Tip payment method "${tip.payment_method}" not found in payment breakdown. Adding to "other".`, {
+              tipId: tip.id,
+              tipAmount,
+              paymentMethod,
+              availableMethods: Object.keys(tipsPaymentBreakdown)
+            });
+            // Add unmapped payment methods to "other"
+            tipsPaymentBreakdown.other += tipAmount;
+          }
+        });
+        
+        // Debug: Log tips payment breakdown
+        console.log('Tips payment breakdown calculated:', {
+          totalTips,
+          tipsCount: tips.length,
+          tipsPaymentBreakdown,
+          tipsWithMobileMoney: tips.filter(tip => (tip.payment_method || '').toLowerCase().includes('mobile')).length,
+          tipsDetails: tips.map(tip => ({
+            id: tip.id,
+            amount: tip.tip_amount,
+            paymentMethod: tip.payment_method,
+            normalizedAmount: typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0
+          }))
         });
       }
 
@@ -665,8 +899,181 @@ const DailyReports: React.FC = () => {
         other: paymentBreakdown.other + inventoryPaymentBreakdown.other + tipsPaymentBreakdown.other,
       };
 
-      // Calculate closing cash (services cash + inventory cash, excluding tips)
-      const closingCashAmount = (paymentBreakdown.cash + inventoryPaymentBreakdown.cash) - totalCommission - totalExternalWorkerPayments - totalExpenses;
+      // Calculate closing cash (services cash + inventory cash, excluding ALL tips)
+      // CRITICAL: Tips must NEVER be included in closing cash because:
+      // 1. Tips go directly to workers, not to business cash
+      // 2. Closing cash = PHYSICAL CASH ONLY (not mobile money, card, or any other method)
+      // 3. paymentBreakdown.cash = services physical cash payments (should not include tips of any kind)
+      // 4. inventoryPaymentBreakdown.cash = inventory physical cash payments (should not include tips of any kind)
+      // 5. Tips paid via ANY method (cash, mobile money, card, etc.) are NOT business cash
+      // 
+      // EXPLICITLY exclude ALL tips (cash, mobile money, card, etc.) from closing cash
+      // This prevents any accidental inclusion of tips regardless of payment method
+      const servicesCash = paymentBreakdown.cash || 0;
+      const inventoryCash = inventoryPaymentBreakdown.cash || 0;
+      const servicesAndInventoryCash = servicesCash + inventoryCash;
+      
+      // CRITICAL FIX: Subtract ALL tips (regardless of payment method) from closing cash
+      // If tips accidentally got into paymentBreakdown.cash or inventoryPaymentBreakdown.cash,
+      // we need to remove ALL of them (cash tips, mobile money tips, card tips, etc.)
+      // This is a defensive measure to ensure tips never affect closing cash
+      const tipsCash = tipsPaymentBreakdown.cash || 0;
+      const tipsMobileMoney = tipsPaymentBreakdown.mobile_money || 0;
+      const tipsCard = tipsPaymentBreakdown.card || 0;
+      const tipsBankTransfer = tipsPaymentBreakdown.bank_transfer || 0;
+      const tipsCredit = tipsPaymentBreakdown.credit || 0;
+      const tipsOther = tipsPaymentBreakdown.other || 0;
+      
+      // CRITICAL: Calculate total tips amount - use multiple sources to ensure accuracy
+      // 1. From tips array (primary source)
+      const totalTipsFromArray = totalTips;
+      
+      // 2. From tipsPaymentBreakdown (sum all payment methods) - validation check
+      const totalTipsFromBreakdown = (
+        (tipsPaymentBreakdown.cash || 0) +
+        (tipsPaymentBreakdown.mobile_money || 0) +
+        (tipsPaymentBreakdown.card || 0) +
+        (tipsPaymentBreakdown.bank_transfer || 0) +
+        (tipsPaymentBreakdown.credit || 0) +
+        (tipsPaymentBreakdown.other || 0)
+      );
+      
+      // Use the LARGER value to ensure we don't miss any tips
+      // This is a defensive measure - if tips leaked into services/inventory, we subtract ALL tips
+      const totalTipsAmount = Math.max(totalTipsFromArray, totalTipsFromBreakdown);
+      
+      // WARNING: If there's a discrepancy, log it
+      if (Math.abs(totalTipsFromArray - totalTipsFromBreakdown) > 0.01) {
+        console.error('⚠️ TIP CALCULATION DISCREPANCY:', {
+          totalTipsFromArray,
+          totalTipsFromBreakdown,
+          difference: Math.abs(totalTipsFromArray - totalTipsFromBreakdown),
+          using: totalTipsAmount
+        });
+      }
+      
+      // Closing cash = Physical cash from services + Physical cash from inventory
+      // MINUS: ALL tips (cash, mobile money, card, etc.) - defensive measure
+      // MINUS: Commission, External payments, Expenses
+      // 
+      // CRITICAL: We subtract ALL tips as a safeguard because:
+      // 1. If tips accidentally got recorded as cash in services/inventory, we remove them
+      // 2. Mobile money tips should NEVER affect closing cash (physical cash only)
+      // 3. This ensures closing cash is ONLY physical cash from services/inventory, never tips
+      // 
+      // FORCE subtraction even if tips somehow didn't calculate correctly
+      const cashBeforeTipsDeduction = servicesAndInventoryCash;
+      const cashAfterTipsDeduction = servicesAndInventoryCash - totalTipsAmount;
+      const closingCashAmount = cashAfterTipsDeduction - totalCommission - totalExternalWorkerPayments - totalExpenses;
+      
+      // CRITICAL VALIDATION: Log if tips were NOT subtracted
+      if (Math.abs(cashBeforeTipsDeduction - cashAfterTipsDeduction) < 0.01 && totalTipsAmount > 0) {
+        console.error('❌ CRITICAL ERROR: Tips were NOT subtracted from closing cash!', {
+          cashBeforeTipsDeduction,
+          cashAfterTipsDeduction,
+          totalTipsAmount,
+          closingCashAmount,
+          expectedDeduction: totalTipsAmount,
+          actualDeduction: cashBeforeTipsDeduction - cashAfterTipsDeduction
+        });
+      }
+      
+      // Validation: Verify that mobile money payments are NOT included in cash breakdowns
+      const servicesMobileMoney = paymentBreakdown.mobile_money || 0;
+      const inventoryMobileMoney = inventoryPaymentBreakdown.mobile_money || 0;
+      // tipsMobileMoney already declared above (line 921)
+      
+      // CRITICAL DEBUG: Detailed logging to identify where extra money is coming from
+      console.log('🔍 CLOSING CASH DETAILED BREAKDOWN (investigating tip leakage):', {
+        // Input sources
+        servicesCash: {
+          raw: servicesCash,
+          source: 'paymentBreakdown.cash (from services)',
+          note: 'Should ONLY include physical cash payments from services'
+        },
+        inventoryCash: {
+          raw: inventoryCash,
+          source: 'inventoryPaymentBreakdown.cash (from inventory)',
+          note: 'Should ONLY include physical cash payments from inventory'
+        },
+        totalCashBeforeTips: servicesAndInventoryCash,
+        
+        // Tips breakdown (should be EXCLUDED)
+        tipsBreakdown: {
+          tipsCash: tipsCash,
+          tipsMobileMoney: tipsMobileMoney,
+          tipsCard: tipsPaymentBreakdown.card || 0,
+          tipsBankTransfer: tipsPaymentBreakdown.bank_transfer || 0,
+          tipsCredit: tipsPaymentBreakdown.credit || 0,
+          tipsOther: tipsPaymentBreakdown.other || 0,
+          totalTips: totalTipsAmount
+        },
+        
+        // Deductions
+        deductions: {
+          allTipsSubtracted: totalTipsAmount,
+          commission: totalCommission,
+          externalPayments: totalExternalWorkerPayments,
+          expenses: totalExpenses,
+          totalDeductions: totalTipsAmount + totalCommission + totalExternalWorkerPayments + totalExpenses
+        },
+        
+        // Step-by-step calculation (EXPLICIT to verify tips are subtracted)
+        calculationSteps: {
+          step1: {
+            description: 'Services cash + Inventory cash',
+            value: servicesAndInventoryCash,
+            formula: `${servicesCash} + ${inventoryCash} = ${servicesAndInventoryCash}`
+          },
+          step2: {
+            description: 'Subtract ALL tips (CRITICAL)',
+            value: cashAfterTipsDeduction,
+            formula: `${servicesAndInventoryCash} - ${totalTipsAmount} = ${cashAfterTipsDeduction}`,
+            verification: `Tips amount: ${totalTipsAmount}, Cash before: ${cashBeforeTipsDeduction}, Cash after: ${cashAfterTipsDeduction}, Difference: ${cashBeforeTipsDeduction - cashAfterTipsDeduction}`
+          },
+          step3: {
+            description: 'Subtract deductions (Commission + External Payments + Expenses)',
+            value: closingCashAmount,
+            formula: `${cashAfterTipsDeduction} - (${totalCommission} + ${totalExternalWorkerPayments} + ${totalExpenses}) = ${closingCashAmount}`,
+            breakdown: {
+              afterTips: cashAfterTipsDeduction,
+              commission: totalCommission,
+              externalPayments: totalExternalWorkerPayments,
+              expenses: totalExpenses,
+              totalDeductions: totalCommission + totalExternalWorkerPayments + totalExpenses,
+              final: closingCashAmount
+            }
+          }
+        },
+        
+        // Final result
+        closingCashAmount: closingCashAmount,
+        
+        // Validation warnings
+        warnings: {
+          checkForTipLeakage: 'If closing cash is higher than expected, tips may be leaking into servicesCash or inventoryCash',
+          checkServicePayments: 'Verify that service_payments table does NOT contain tip entries',
+          checkTipsFilter: 'Verify that tips were properly filtered from service_payments'
+        }
+      });
+      
+      // Additional validation: Warn if mobile money is somehow included
+      if ((servicesMobileMoney + inventoryMobileMoney) > 0) {
+        console.warn('⚠️ Mobile money payments detected in services/inventory. These should NOT affect closing cash (physical cash only).', {
+          servicesMobileMoney,
+          inventoryMobileMoney,
+          totalMobileMoney: servicesMobileMoney + inventoryMobileMoney,
+          closingCashAmount
+        });
+      }
+      
+      // Additional validation: Warn if tips mobile money is large (should never affect closing cash)
+      if (tipsMobileMoney > 0) {
+        console.log('ℹ️ Mobile money tips detected. These are correctly excluded from closing cash.', {
+          tipsMobileMoney,
+          note: 'Mobile money tips go directly to workers and are NOT part of business closing cash.'
+        });
+      }
       
       setSummary({
         total_services_amount: totalServicesAmount,
@@ -692,7 +1099,7 @@ const DailyReports: React.FC = () => {
         })) || [],
       });
 
-      // Debug: Log cash breakdown details to identify the extra 6k
+      // Debug: Log cash breakdown details
       console.log('Cash breakdown analysis:', {
         servicesCash: paymentBreakdown.cash,
         inventoryCash: inventoryPaymentBreakdown.cash,
@@ -703,7 +1110,8 @@ const DailyReports: React.FC = () => {
         commissions: totalCommission,
         externalPayments: totalExternalWorkerPayments,
         expenses: totalExpenses,
-        closingCashCalculation: (paymentBreakdown.cash + inventoryPaymentBreakdown.cash - totalTips) - totalCommission - totalExternalWorkerPayments - totalExpenses,
+        closingCashCalculation: closingCashAmount,
+        note: 'Closing cash = Services cash + Inventory cash - Commission - External Payments - Expenses (Tips NOT included)',
         servicesCount: services?.length || 0,
         inventorySalesCount: inventorySales?.length || 0,
         tipsCount: tips?.length || 0,
@@ -1021,37 +1429,37 @@ const DailyReports: React.FC = () => {
                           <div>
                             <p className="text-xs text-gray-600">💵 Cash</p>
                             <p className="text-xs font-bold text-green-600">
-                              {formatCurrency(summary.payment_breakdown.cash + summary.inventory_payment_breakdown.cash + summary.tips_payment_breakdown.cash)}
+                              {formatCurrency(summary.payment_breakdown.cash)}
                             </p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-600">💳 Card</p>
                             <p className="text-xs font-bold text-blue-600">
-                              {formatCurrency(summary.payment_breakdown.card + summary.inventory_payment_breakdown.card + summary.tips_payment_breakdown.card)}
+                              {formatCurrency(summary.payment_breakdown.card)}
                             </p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-600">📱 Mobile</p>
                             <p className="text-xs font-bold text-purple-600">
-                              {formatCurrency(summary.payment_breakdown.mobile_money + summary.inventory_payment_breakdown.mobile_money + summary.tips_payment_breakdown.mobile_money)}
+                              {formatCurrency(summary.payment_breakdown.mobile_money)}
                             </p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-600">🏦 Bank</p>
                             <p className="text-xs font-bold text-indigo-600">
-                              {formatCurrency(summary.payment_breakdown.bank_transfer + summary.inventory_payment_breakdown.bank_transfer + summary.tips_payment_breakdown.bank_transfer)}
+                              {formatCurrency(summary.payment_breakdown.bank_transfer)}
                             </p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-600">💳 Credit</p>
                             <p className="text-xs font-bold text-orange-600">
-                              {formatCurrency(summary.payment_breakdown.credit + summary.inventory_payment_breakdown.credit + summary.tips_payment_breakdown.credit)}
+                              {formatCurrency(summary.payment_breakdown.credit)}
                             </p>
                           </div>
                           <div>
                             <p className="text-xs text-gray-600">❓ Other</p>
                             <p className="text-xs font-bold text-gray-600">
-                              {formatCurrency(summary.payment_breakdown.other + summary.inventory_payment_breakdown.other + summary.tips_payment_breakdown.other)}
+                              {formatCurrency(summary.payment_breakdown.other)}
                             </p>
                           </div>
                         </div>
@@ -1411,37 +1819,37 @@ const DailyReports: React.FC = () => {
                         <div>
                           <p className="text-xs text-gray-600 font-medium">💵 Cash</p>
                           <p className="text-sm font-bold text-green-600">
-                            {formatCurrency(summary.payment_breakdown.cash + summary.inventory_payment_breakdown.cash + summary.tips_payment_breakdown.cash)}
+                            {formatCurrency(summary.payment_breakdown.cash)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 font-medium">💳 Card</p>
                           <p className="text-sm font-bold text-blue-600">
-                            {formatCurrency(summary.payment_breakdown.card + summary.inventory_payment_breakdown.card + summary.tips_payment_breakdown.card)}
+                            {formatCurrency(summary.payment_breakdown.card)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 font-medium">📱 Mobile Money</p>
                           <p className="text-sm font-bold text-purple-600">
-                            {formatCurrency(summary.payment_breakdown.mobile_money + summary.inventory_payment_breakdown.mobile_money + summary.tips_payment_breakdown.mobile_money)}
+                            {formatCurrency(summary.payment_breakdown.mobile_money)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 font-medium">🏦 Bank Transfer</p>
                           <p className="text-sm font-bold text-indigo-600">
-                            {formatCurrency(summary.payment_breakdown.bank_transfer + summary.inventory_payment_breakdown.bank_transfer + summary.tips_payment_breakdown.bank_transfer)}
+                            {formatCurrency(summary.payment_breakdown.bank_transfer)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 font-medium">💳 Credit</p>
                           <p className="text-sm font-bold text-orange-600">
-                            {formatCurrency(summary.payment_breakdown.credit + summary.inventory_payment_breakdown.credit + summary.tips_payment_breakdown.credit)}
+                            {formatCurrency(summary.payment_breakdown.credit)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 font-medium">❓ Other</p>
                           <p className="text-sm font-bold text-gray-600">
-                            {formatCurrency(summary.payment_breakdown.other + summary.inventory_payment_breakdown.other + summary.tips_payment_breakdown.other)}
+                            {formatCurrency(summary.payment_breakdown.other)}
                           </p>
                         </div>
                       </div>

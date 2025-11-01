@@ -233,6 +233,24 @@ const TipsManagement: React.FC = () => {
       return;
     }
 
+    // Validate tip amount
+    const amount = parseFloat(tipAmount);
+    if (isNaN(amount) || amount <= 0) {
+      toast({
+        title: "Error",
+        description: "Please enter a valid tip amount greater than 0",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Prevent double submission
+    if (loading) {
+      return;
+    }
+
+    setLoading(true);
+
     try {
       // Get the selected service details to extract customer name and service name
       const selectedServiceData = services.find(s => s.id === selectedService);
@@ -243,23 +261,56 @@ const TipsManagement: React.FC = () => {
           description: "Selected service not found",
           variant: "destructive",
         });
+        setLoading(false);
         return;
       }
 
-      const { error } = await supabase
+      // Check for existing tips for this service to prevent duplicates
+      const { data: existingTips, error: checkError } = await supabase
+        .from('tips' as any)
+        .select('id')
+        .eq('service_id', selectedService)
+        .eq('created_by', user.id);
+
+      if (checkError) {
+        console.error('Error checking for existing tips:', checkError);
+        // Continue anyway - we'll let the database handle duplicates if needed
+      }
+
+      if (existingTips && existingTips.length > 0) {
+        toast({
+          title: "Warning",
+          description: "A tip already exists for this service. Edit the existing tip instead.",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+
+      // Get the service date for tip_date, or use today's date
+      const serviceDate = selectedServiceData.date_time 
+        ? new Date(selectedServiceData.date_time).toISOString().split('T')[0]
+        : new Date().toISOString().split('T')[0];
+
+      const { data: insertedTip, error } = await supabase
         .from('tips' as any)
         .insert({
           service_id: selectedService,
           worker_id: selectedWorker,
           customer_name: selectedServiceData.customer_name,
           service_name: selectedServiceData.service_name,
-          tip_amount: parseFloat(tipAmount),
+          tip_amount: amount,
+          tip_date: serviceDate,
           payment_method: tipPaymentMethod,
           notes: tipNotes || null,
           created_by: user.id
-        } as any);
+        } as any)
+        .select()
+        .single();
 
       if (error) throw error;
+
+      console.log('Tip inserted successfully:', insertedTip);
 
       toast({
         title: "Success",
@@ -275,14 +326,16 @@ const TipsManagement: React.FC = () => {
       setIsAddTipOpen(false);
 
       // Refresh tips
-      fetchTips(selectedDate);
+      await fetchTips(selectedDate);
     } catch (error) {
       console.error('Error adding tip:', error);
       toast({
         title: "Error",
-        description: "Failed to record tip",
+        description: `Failed to record tip: ${error instanceof Error ? error.message : 'Unknown error'}`,
         variant: "destructive",
       });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -520,13 +573,19 @@ const TipsManagement: React.FC = () => {
   };
 
   // Calculate summary stats
-  const totalTips = filteredTips.reduce((sum, tip) => sum + tip.tip_amount, 0);
+  // Ensure tip_amount is treated as a number to avoid string concatenation issues
+  const totalTips = filteredTips.reduce((sum, tip) => {
+    const amount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+    return sum + amount;
+  }, 0);
   const tipsCount = filteredTips.length;
   const averageTip = tipsCount > 0 ? totalTips / tipsCount : 0;
 
   // Payment method breakdown
   const paymentBreakdown = filteredTips.reduce((acc, tip) => {
-    acc[tip.payment_method] = (acc[tip.payment_method] || 0) + tip.tip_amount;
+    const paymentMethod = tip.payment_method || 'cash';
+    const amount = typeof tip.tip_amount === 'string' ? parseFloat(tip.tip_amount) : Number(tip.tip_amount) || 0;
+    acc[paymentMethod] = (acc[paymentMethod] || 0) + amount;
     return acc;
   }, {} as Record<string, number>);
 
@@ -623,10 +682,10 @@ const TipsManagement: React.FC = () => {
               </div>
 
               <div className="flex gap-2">
-                <Button onClick={handleAddTip} className="flex-1">
-                  Record Tip
+                <Button onClick={handleAddTip} className="flex-1" disabled={loading}>
+                  {loading ? "Recording..." : "Record Tip"}
                 </Button>
-                <Button variant="outline" onClick={() => setIsAddTipOpen(false)}>
+                <Button variant="outline" onClick={() => setIsAddTipOpen(false)} disabled={loading}>
                   Cancel
                 </Button>
               </div>
