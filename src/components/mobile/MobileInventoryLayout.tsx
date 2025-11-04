@@ -62,7 +62,7 @@ interface MobileInventoryLayoutProps {
   // Handlers
   openDialog: (item?: InventoryItem) => void;
   handleEdit: (item: InventoryItem) => void;
-  handleDelete: (item: InventoryItem) => void;
+  openDeleteDialog: (item: InventoryItem) => void;
   handleViewHistory: (item: InventoryItem) => void;
   handleAddStock: (item: InventoryItem) => void;
   handleRemoveStock: (item: InventoryItem) => void;
@@ -85,7 +85,7 @@ export function MobileInventoryLayout({
   categories,
   openDialog,
   handleEdit,
-  handleDelete,
+  openDeleteDialog,
   handleViewHistory,
   handleAddStock,
   handleRemoveStock,
@@ -286,7 +286,7 @@ export function MobileInventoryLayout({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleDelete(item)}
+                      onClick={() => openDeleteDialog(item)}
                       className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
                     >
                       <Trash2 className="h-4 w-4" />

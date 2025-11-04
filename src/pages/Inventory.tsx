@@ -440,9 +440,14 @@ export default function Inventory() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user) {
+      console.error("❌ No user found - cannot save item");
+      return;
+    }
 
     try {
+      console.log("📝 Submitting form - editingItem:", editingItem);
+      
       const itemData = {
         name: formData.name,
         current_stock: parseInt(formData.current_stock.toString()) || 0,
@@ -455,20 +460,34 @@ export default function Inventory() {
         category_id: formData.category_id || null,
       };
 
+      console.log("📦 Item data to save:", itemData);
+
       if (editingItem) {
-        const { error } = await supabase
+        console.log("✏️ Updating item with ID:", editingItem.id);
+        const { error, data } = await supabase
           .from("inventory_items")
           .update(itemData)
-          .eq("id", editingItem.id);
+          .eq("id", editingItem.id)
+          .select();
 
-        if (error) throw error;
+        if (error) {
+          console.error("❌ Error updating item:", error);
+          throw error;
+        }
+        console.log("✅ Item updated successfully:", data);
         toast({ title: "Success", description: "Item updated successfully" });
       } else {
-        const { error } = await supabase
+        console.log("➕ Creating new item");
+        const { error, data } = await supabase
           .from("inventory_items")
-          .insert({ ...itemData, created_by: user.id });
+          .insert({ ...itemData, created_by: user.id })
+          .select();
 
-        if (error) throw error;
+        if (error) {
+          console.error("❌ Error creating item:", error);
+          throw error;
+        }
+        console.log("✅ Item created successfully:", data);
         toast({ title: "Success", description: "Item created successfully" });
       }
 
@@ -485,12 +504,14 @@ export default function Inventory() {
         barcode: "",
         category_id: "",
       });
-      fetchData();
+      console.log("🔄 Refreshing data...");
+      await fetchData();
+      console.log("✅ Data refreshed");
     } catch (error) {
-      console.error("Error saving item:", error);
+      console.error("❌ Error saving item:", error);
       toast({
         title: "Error",
-        description: "Failed to save item",
+        description: error instanceof Error ? error.message : "Failed to save item",
         variant: "destructive",
       });
     }
@@ -832,6 +853,7 @@ export default function Inventory() {
   };
 
   const openDeleteDialog = async (item: InventoryItem) => {
+    console.log("🗑️ Opening delete dialog for item:", item.name, item.id);
     setItemToDelete(item);
     setDeleteWithHistory(false);
     
@@ -843,8 +865,13 @@ export default function Inventory() {
         .eq("item_id", item.id)
         .limit(1);
 
-      if (checkError) throw checkError;
-      setHasTransactions(transactions && transactions.length > 0);
+      if (checkError) {
+        console.error("❌ Error checking transactions:", checkError);
+        throw checkError;
+      }
+      const hasTrans = transactions && transactions.length > 0;
+      console.log("📊 Item has transactions:", hasTrans);
+      setHasTransactions(hasTrans);
 
       // Check if item is used in any services
       const { data: serviceProducts, error: serviceCheckError } = await supabase
@@ -853,12 +880,18 @@ export default function Inventory() {
         .eq("product_id", item.id)
         .limit(1);
 
-      if (serviceCheckError) throw serviceCheckError;
-      setHasServiceUsage(serviceProducts && serviceProducts.length > 0);
+      if (serviceCheckError) {
+        console.error("❌ Error checking service usage:", serviceCheckError);
+        throw serviceCheckError;
+      }
+      const hasUsage = serviceProducts && serviceProducts.length > 0;
+      console.log("🔧 Item used in services:", hasUsage);
+      setHasServiceUsage(hasUsage);
 
       setIsDeleteDialogOpen(true);
+      console.log("✅ Delete dialog opened");
     } catch (error) {
-      console.error("Error checking item dependencies:", error);
+      console.error("❌ Error checking item dependencies:", error);
       toast({
         title: "Error",
         description: "Failed to check item dependencies",
@@ -868,7 +901,12 @@ export default function Inventory() {
   };
 
   const handleDelete = async () => {
-    if (!itemToDelete) return;
+    if (!itemToDelete) {
+      console.error("❌ No item to delete");
+      return;
+    }
+
+    console.log("🗑️ Deleting item:", itemToDelete.name, itemToDelete.id);
 
     try {
       const id = itemToDelete.id;
@@ -934,7 +972,9 @@ export default function Inventory() {
       // Close dialog and refresh data
       setIsDeleteDialogOpen(false);
       setItemToDelete(null);
-      fetchData();
+      console.log("🔄 Refreshing data after delete...");
+      await fetchData();
+      console.log("✅ Data refreshed after delete");
     } catch (error: unknown) {
       console.error("Error deleting item:", error);
       
@@ -1008,7 +1048,9 @@ export default function Inventory() {
   };
 
   const openDialog = (item?: InventoryItem) => {
+    console.log("📝 Opening dialog for item:", item ? item.name : "new item");
     if (item) {
+      console.log("✏️ Setting up edit mode for:", item);
       setEditingItem(item);
       setFormData({
         name: item.name,
@@ -1022,6 +1064,7 @@ export default function Inventory() {
         category_id: item.category_id || "",
       });
     } else {
+      console.log("➕ Setting up new item mode");
       setEditingItem(null);
       setFormData({
         name: "",
@@ -1036,6 +1079,7 @@ export default function Inventory() {
       });
     }
     setIsDialogOpen(true);
+    console.log("✅ Dialog opened");
   };
 
   const openTransactionDialog = (item: InventoryItem) => {
@@ -1896,7 +1940,7 @@ export default function Inventory() {
         categories={categories}
         openDialog={openDialog}
         handleEdit={handleEdit}
-        handleDelete={handleDelete}
+        openDeleteDialog={openDeleteDialog}
         handleViewHistory={handleViewHistory}
         handleAddStock={handleAddStock}
         handleRemoveStock={handleRemoveStock}
@@ -2068,7 +2112,16 @@ export default function Inventory() {
                   </TableHeader>
                   <TableBody>
                     {filteredItems.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-primary/5 border-b border-primary/10 hover:border-b-primary/20 transition-all">
+                      <TableRow 
+                        key={item.id} 
+                        className="hover:bg-primary/5 border-b border-primary/10 hover:border-b-primary/20 transition-all"
+                        onClick={(e) => {
+                          // Don't prevent clicks on action buttons
+                          if ((e.target as HTMLElement).closest('button')) {
+                            return;
+                          }
+                        }}
+                      >
                         <TableCell>
                           <div className="space-y-1">
                             <div className="font-semibold text-dark-gray">{item.name}</div>
@@ -2126,13 +2179,19 @@ export default function Inventory() {
                             <span className="text-medium-gray">-</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end space-x-2">
                             {/* Add to Cart Button */}
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => addToCart(item)}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log("🛒 Add to cart clicked for:", item.name);
+                                addToCart(item);
+                              }}
                               disabled={item.current_stock <= 0}
                               className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                               title={item.current_stock <= 0 ? "Out of Stock" : "Add to Cart"}
@@ -2142,7 +2201,11 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => {
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log("📦 Transaction dialog clicked for:", item.name);
                                 setSelectedItem(item);
                                 setIsTransactionDialogOpen(true);
                               }}
@@ -2153,7 +2216,13 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => openUsageDialog(item)}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log("⏰ Usage dialog clicked for:", item.name);
+                                openUsageDialog(item);
+                              }}
                               disabled={item.current_stock <= 0}
                               className="text-primary hover:text-primary/80 hover:bg-primary/10 border border-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                               title={item.current_stock <= 0 ? "Out of Stock" : "Mark as In Use"}
@@ -2163,7 +2232,13 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => openDialog(item)}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log("✏️ Edit button clicked for item:", item.name, item.id);
+                                openDialog(item);
+                              }}
                               className="text-medium-gray hover:text-medium-gray/80 hover:bg-medium-gray/10 border border-medium-gray/20"
                             >
                               <Edit className="h-4 w-4" />
@@ -2171,7 +2246,13 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => openDeleteDialog(item)}
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log("🗑️ Delete button clicked for item:", item.name, item.id);
+                                openDeleteDialog(item);
+                              }}
                               className="text-destructive hover:text-destructive/80 hover:bg-destructive/10 border border-destructive/20"
                             >
                               <Trash2 className="h-4 w-4" />
