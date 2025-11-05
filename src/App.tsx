@@ -10,6 +10,7 @@ import { MobileLayout } from "@/components/layout/MobileLayout";
 import Dashboard from "./pages/Dashboard";
 import Services from "./pages/Services";
 import PeriodicServices from "./pages/PeriodicServices";
+import Appointments from "./pages/Appointments";
 import Customers from "./pages/Customers";
 import Workers from "./pages/Workers";
 import Inventory from "./pages/Inventory";
@@ -153,6 +154,11 @@ function AppContent() {
           <Route path="/periodic-services" element={
             <PageAccessControl profile={profile} pageKey="periodic-services">
               <PeriodicServices />
+            </PageAccessControl>
+          } />
+          <Route path="/appointments" element={
+            <PageAccessControl profile={profile} pageKey="appointments">
+              <Appointments />
             </PageAccessControl>
           } />
           <Route path="/customers" element={

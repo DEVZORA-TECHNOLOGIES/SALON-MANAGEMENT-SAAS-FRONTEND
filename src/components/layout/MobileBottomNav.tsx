@@ -16,6 +16,7 @@ import {
   BarChart3,
   MoreHorizontal,
   Calendar,
+  CalendarCheck,
   AlertCircle,
   Settings,
   FileText,
@@ -126,6 +127,12 @@ const secondaryNavigationItems = [
     href: '/periodic-services',
     icon: Calendar,
     label: 'Periodic Services'
+  },
+  {
+    name: 'Appointments',
+    href: '/appointments',
+    icon: CalendarCheck,
+    label: 'Appointments'
   },
   {
     name: 'Alerts',

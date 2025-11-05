@@ -17,6 +17,7 @@ import {
   Receipt,
   Scissors,
   Calendar,
+  CalendarCheck,
   Gift,
 } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { getUserRoleDisplay, isAdmin } from "@/utils/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
+import { Badge } from "@/components/ui/badge";
 
 // All available menu items with page keys
 const allMenuItems = [
@@ -44,6 +46,7 @@ const allMenuItems = [
   { title: "Service Templates", url: "/service-templates", icon: Scissors, pageKey: "service-templates", adminOnly: false },
   { title: "Tips Management", url: "/tips-management", icon: Gift, pageKey: "tips-management", adminOnly: false },
   { title: "Periodic Services", url: "/periodic-services", icon: Repeat, pageKey: "periodic-services", adminOnly: false },
+  { title: "Appointments", url: "/appointments", icon: CalendarCheck, pageKey: "appointments", adminOnly: false, showNewBadge: true },
   { title: "Customers", url: "/customers", icon: Users, pageKey: "customers", adminOnly: false },
   { title: "Workers", url: "/workers", icon: UserCheck, pageKey: "workers", adminOnly: true },
   { title: "Inventory", url: "/inventory", icon: Package, pageKey: "inventory", adminOnly: false },
@@ -168,6 +171,11 @@ export function AppSidebar() {
                       >
                         <item.icon className="h-4 w-4" />
                         <span>{item.title}</span>
+                        {(item as any).showNewBadge && (
+                          <Badge className="ml-auto bg-green-500 hover:bg-green-600 text-white text-xs px-1.5 py-0.5 font-semibold animate-pulse">
+                            New
+                          </Badge>
+                        )}
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
