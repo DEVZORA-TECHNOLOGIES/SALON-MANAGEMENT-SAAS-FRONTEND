@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency } from "@/lib/utils";
 import { AppointmentsCalendar } from "@/components/calendar/AppointmentsCalendar";
+import { useTomorrowAppointmentsCount } from "@/hooks/useTomorrowAppointmentsCount";
 
 interface Appointment {
   id: string;
@@ -94,6 +95,7 @@ export default function Appointments() {
   const [serviceSearchQuery, setServiceSearchQuery] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [showServiceDropdown, setShowServiceDropdown] = useState(false);
+  const [calendarTargetDate, setCalendarTargetDate] = useState<Date | null>(null);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const serviceDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -113,6 +115,12 @@ export default function Appointments() {
 
   const { user } = useAuth();
   const { toast } = useToast();
+  const { count: tomorrowCount, isLoading: isLoadingTomorrow } = useTomorrowAppointmentsCount();
+  
+  // Debug logging
+  useEffect(() => {
+    console.log('📅 Tomorrow Appointments Count:', tomorrowCount, 'Loading:', isLoadingTomorrow);
+  }, [tomorrowCount, isLoadingTomorrow]);
 
   // Fetch data
   const fetchData = useCallback(async () => {
@@ -409,13 +417,34 @@ export default function Appointments() {
           </h1>
           <p className="text-dark-gray font-medium">Manage client appointments and schedule</p>
         </div>
-        <Button 
-          onClick={() => openDialog()}
-          className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          New Appointment
-        </Button>
+        <div className="flex items-center gap-3">
+          {!isLoadingTomorrow && (
+            <Badge 
+              onClick={() => {
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                setCalendarTargetDate(tomorrow);
+                setShowCalendar(true);
+              }}
+              className={`${
+                tomorrowCount > 0
+                  ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 border-2 border-orange-300 hover:border-orange-400'
+                  : 'bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 border-2 border-blue-300 hover:border-blue-400'
+              } text-white text-sm px-4 py-2 font-bold shadow-lg transition-all duration-300 hover:scale-110 cursor-pointer animate-pulse`}
+            >
+              <Calendar className="mr-2 h-4 w-4" />
+              <span className="text-[11px] opacity-90 mr-1">Tomorrow:</span>
+              <span className="text-base font-bold">{tomorrowCount || 0}</span>
+            </Badge>
+          )}
+          <Button 
+            onClick={() => openDialog()}
+            className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            New Appointment
+          </Button>
+        </div>
       </div>
 
       {/* Search and Filters */}
@@ -459,6 +488,7 @@ export default function Appointments() {
           appointments={appointments}
           onAppointmentClick={(appointment) => openEditDialog(appointment)}
           onDateClick={(date) => openDialog(date)}
+          targetDate={calendarTargetDate}
         />
       )}
 

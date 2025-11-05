@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, User, AlertTriangle, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,10 +35,19 @@ interface AppointmentsCalendarProps {
   appointments: Appointment[];
   onAppointmentClick?: (appointment: Appointment) => void;
   onDateClick?: (date: Date) => void;
+  targetDate?: Date | null; // New prop to navigate to a specific date
 }
 
-export function AppointmentsCalendar({ appointments, onAppointmentClick, onDateClick }: AppointmentsCalendarProps) {
+export function AppointmentsCalendar({ appointments, onAppointmentClick, onDateClick, targetDate }: AppointmentsCalendarProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
+
+  // Navigate to target date when it changes
+  useEffect(() => {
+    if (targetDate) {
+      const newDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+      setCurrentDate(newDate);
+    }
+  }, [targetDate]);
 
   // Generate calendar days for current month
   const calendarDays = useMemo(() => {

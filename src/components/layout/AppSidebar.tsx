@@ -38,6 +38,7 @@ import { getUserRoleDisplay, isAdmin } from "@/utils/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { Badge } from "@/components/ui/badge";
+import { useTodayAppointmentsCount } from "@/hooks/useTodayAppointmentsCount";
 
 // All available menu items with page keys
 const allMenuItems = [
@@ -74,6 +75,10 @@ export function AppSidebar() {
   const { profile, signOut, isSigningOut } = useAuth();
   const { canAccess, isLoading } = usePagePermissions(profile);
   const currentPath = location.pathname;
+  const { count: todayAppointmentsCount, isLoading: isLoadingAppointments } = useTodayAppointmentsCount();
+  
+  // Debug log
+  console.log('📊 Sidebar - Today appointments count:', todayAppointmentsCount, 'Loading:', isLoadingAppointments);
 
   const handleSignOut = () => {
     if (window.confirm('Are you sure you want to sign out?')) {
@@ -171,11 +176,28 @@ export function AppSidebar() {
                       >
                         <item.icon className="h-4 w-4" />
                         <span>{item.title}</span>
-                        {(item as any).showNewBadge && (
-                          <Badge className="ml-auto bg-green-500 hover:bg-green-600 text-white text-xs px-1.5 py-0.5 font-semibold animate-pulse">
-                            New
-                          </Badge>
-                        )}
+                        <div className="ml-auto flex items-center gap-1.5">
+                          {item.pageKey === 'appointments' && (
+                            <>
+                              {!isLoadingAppointments && (
+                                <Badge className="bg-blue-500 hover:bg-blue-600 text-white text-xs px-2 py-0.5 font-semibold flex items-center gap-1">
+                                  <span className="text-[10px] opacity-80">Today</span>
+                                  <span className="font-bold">{todayAppointmentsCount || 0}</span>
+                                </Badge>
+                              )}
+                              {(item as any).showNewBadge && (
+                                <Badge className="bg-green-500 hover:bg-green-600 text-white text-xs px-1.5 py-0.5 font-semibold animate-pulse">
+                                  New
+                                </Badge>
+                              )}
+                            </>
+                          )}
+                          {item.pageKey !== 'appointments' && (item as any).showNewBadge && (
+                            <Badge className="bg-green-500 hover:bg-green-600 text-white text-xs px-1.5 py-0.5 font-semibold animate-pulse">
+                              New
+                            </Badge>
+                          )}
+                        </div>
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
