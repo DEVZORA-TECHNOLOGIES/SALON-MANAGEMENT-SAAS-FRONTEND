@@ -589,6 +589,7 @@ const DailyReports: React.FC = () => {
       let totalCommission = 0;
       let totalExpenses = 0;
       let totalExternalWorkerPayments = 0;
+      let totalExternalWorkerPaymentsInCash = 0; // Track only cash external worker payments
       let totalInventorySales = 0;
       let totalTips = 0;
       const paymentBreakdown = {
@@ -759,6 +760,10 @@ const DailyReports: React.FC = () => {
         totalCommission += commissionAmount;
         totalExternalWorkerPayments += externalWorkerPayment;
 
+        // Track if service was paid (at least partially) in cash
+        let serviceHasCashPayment = false;
+        let serviceCashAmount = 0;
+
         // Update payment breakdown - handle multiple payment methods
         if (service.payment_type === 'multiple' && servicePayments) {
           // For services with multiple payments, use the service_payments data
@@ -768,13 +773,50 @@ const DailyReports: React.FC = () => {
             if (paymentMethod in paymentBreakdown) {
               paymentBreakdown[paymentMethod as keyof typeof paymentBreakdown] += payment.amount || 0;
             }
+            // Track if service has cash payment
+            if (paymentMethod === 'cash') {
+              serviceHasCashPayment = true;
+              serviceCashAmount += payment.amount || 0;
+            }
           });
         } else {
           // For single payment method services
-        const paymentType = service.payment_type || 'cash';
-        if (paymentType in paymentBreakdown) {
-          paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+          const paymentType = service.payment_type || 'cash';
+          if (paymentType in paymentBreakdown) {
+            paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
           }
+          // Track if service has cash payment
+          if (paymentType === 'cash') {
+            serviceHasCashPayment = true;
+            serviceCashAmount = service.service_price;
+          }
+        }
+
+        // CRITICAL FIX: Only subtract external worker payments from closing cash if service was paid in cash
+        // If service was paid entirely via mobile money/card, external worker payment is likely also non-cash
+        // and shouldn't affect the physical cash register
+        if (serviceHasCashPayment && externalWorkerPayment > 0) {
+          // Only subtract external worker payment if it's less than or equal to the cash received
+          // This ensures we don't subtract more than what came in as cash
+          const externalWorkerPaymentInCash = Math.min(externalWorkerPayment, serviceCashAmount);
+          totalExternalWorkerPaymentsInCash += externalWorkerPaymentInCash;
+          
+          console.log('External worker payment in cash:', {
+            serviceId: service.id,
+            serviceName: service.service_name,
+            serviceCashAmount: serviceCashAmount,
+            externalWorkerPayment: externalWorkerPayment,
+            externalWorkerPaymentInCash: externalWorkerPaymentInCash,
+            note: 'Only subtracting external worker payment that matches cash received'
+          });
+        } else if (externalWorkerPayment > 0 && !serviceHasCashPayment) {
+          console.log('External worker payment NOT subtracted from cash (service paid via non-cash method):', {
+            serviceId: service.id,
+            serviceName: service.service_name,
+            paymentType: service.payment_type,
+            externalWorkerPayment: externalWorkerPayment,
+            note: 'Service was not paid in cash, so external worker payment likely also non-cash'
+          });
         }
 
         if (!workerMap.has(workerId)) {
@@ -964,7 +1006,11 @@ const DailyReports: React.FC = () => {
       // FORCE subtraction even if tips somehow didn't calculate correctly
       const cashBeforeTipsDeduction = servicesAndInventoryCash;
       const cashAfterTipsDeduction = servicesAndInventoryCash - totalTipsAmount;
-      const closingCashAmount = cashAfterTipsDeduction - totalCommission - totalExternalWorkerPayments - totalExpenses;
+      
+      // CRITICAL FIX: Only subtract external worker payments that were paid in cash
+      // If services were paid via mobile money/card, external worker payments are likely also non-cash
+      // and shouldn't affect the physical cash register
+      const closingCashAmount = cashAfterTipsDeduction - totalCommission - totalExternalWorkerPaymentsInCash - totalExpenses;
       
       // CRITICAL VALIDATION: Log if tips were NOT subtracted
       if (Math.abs(cashBeforeTipsDeduction - cashAfterTipsDeduction) < 0.01 && totalTipsAmount > 0) {
@@ -1014,8 +1060,10 @@ const DailyReports: React.FC = () => {
           allTipsSubtracted: totalTipsAmount,
           commission: totalCommission,
           externalPayments: totalExternalWorkerPayments,
+          externalPaymentsInCash: totalExternalWorkerPaymentsInCash,
           expenses: totalExpenses,
-          totalDeductions: totalTipsAmount + totalCommission + totalExternalWorkerPayments + totalExpenses
+          totalDeductions: totalTipsAmount + totalCommission + totalExternalWorkerPaymentsInCash + totalExpenses,
+          note: 'External worker payments are only subtracted if service was paid in cash'
         },
         
         // Step-by-step calculation (EXPLICIT to verify tips are subtracted)
@@ -1032,16 +1080,18 @@ const DailyReports: React.FC = () => {
             verification: `Tips amount: ${totalTipsAmount}, Cash before: ${cashBeforeTipsDeduction}, Cash after: ${cashAfterTipsDeduction}, Difference: ${cashBeforeTipsDeduction - cashAfterTipsDeduction}`
           },
           step3: {
-            description: 'Subtract deductions (Commission + External Payments + Expenses)',
+            description: 'Subtract deductions (Commission + External Payments in Cash + Expenses)',
             value: closingCashAmount,
-            formula: `${cashAfterTipsDeduction} - (${totalCommission} + ${totalExternalWorkerPayments} + ${totalExpenses}) = ${closingCashAmount}`,
+            formula: `${cashAfterTipsDeduction} - (${totalCommission} + ${totalExternalWorkerPaymentsInCash} + ${totalExpenses}) = ${closingCashAmount}`,
             breakdown: {
               afterTips: cashAfterTipsDeduction,
               commission: totalCommission,
-              externalPayments: totalExternalWorkerPayments,
+              externalPaymentsTotal: totalExternalWorkerPayments,
+              externalPaymentsInCash: totalExternalWorkerPaymentsInCash,
               expenses: totalExpenses,
-              totalDeductions: totalCommission + totalExternalWorkerPayments + totalExpenses,
-              final: closingCashAmount
+              totalDeductions: totalCommission + totalExternalWorkerPaymentsInCash + totalExpenses,
+              final: closingCashAmount,
+              note: `Only ${totalExternalWorkerPaymentsInCash} of ${totalExternalWorkerPayments} external worker payments subtracted (only those from cash-paid services)`
             }
           }
         },
@@ -1073,6 +1123,25 @@ const DailyReports: React.FC = () => {
           tipsMobileMoney,
           note: 'Mobile money tips go directly to workers and are NOT part of business closing cash.'
         });
+      }
+
+      // CRITICAL FIX SUMMARY: Log the external worker payment adjustment
+      if (totalExternalWorkerPayments > 0) {
+        const externalWorkerPaymentsDifference = totalExternalWorkerPayments - totalExternalWorkerPaymentsInCash;
+        if (externalWorkerPaymentsDifference > 0.01) {
+          console.log('✅ EXTERNAL WORKER PAYMENT FIX APPLIED:', {
+            totalExternalWorkerPayments: totalExternalWorkerPayments,
+            externalWorkerPaymentsInCash: totalExternalWorkerPaymentsInCash,
+            difference: externalWorkerPaymentsDifference,
+            note: `Only ${totalExternalWorkerPaymentsInCash} of ${totalExternalWorkerPayments} external worker payments subtracted from closing cash. The difference (${externalWorkerPaymentsDifference}) represents external worker payments from services paid via non-cash methods (mobile money, card, etc.), which don't affect the physical cash register.`,
+            impact: `This fix adds ${externalWorkerPaymentsDifference} back to closing cash, as these payments were incorrectly being subtracted before.`
+          });
+        } else {
+          console.log('ℹ️ All external worker payments were from cash-paid services:', {
+            totalExternalWorkerPayments: totalExternalWorkerPayments,
+            externalWorkerPaymentsInCash: totalExternalWorkerPaymentsInCash
+          });
+        }
       }
       
       setSummary({

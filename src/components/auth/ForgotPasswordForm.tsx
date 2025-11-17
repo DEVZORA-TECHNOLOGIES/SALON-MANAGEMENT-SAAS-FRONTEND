@@ -43,8 +43,15 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
       if (error) {
         console.error('Password reset error:', error);
         
-        // If the standard method fails, try alternative approach
-        if (error.message.includes('email') || error.message.includes('rate limit')) {
+        // Provide helpful error messages based on error type
+        let errorMessage = error.message || "Failed to send password reset email";
+        
+        // Check for specific error types
+        if (error.message?.includes('redirect') || error.message?.includes('redirect_uri')) {
+          errorMessage = "Redirect URL not configured. Please contact your administrator to add the redirect URL to Supabase settings.";
+        } else if (error.message?.includes('rate limit') || error.message?.includes('too many')) {
+          errorMessage = "Too many requests. Please wait a few minutes before trying again.";
+        } else if (error.message?.includes('email') && !error.message.includes('rate limit')) {
           // Try using the resend method as alternative
           console.log('Trying alternative resend method...');
           const { error: resendError } = await supabase.auth.resend({
@@ -57,7 +64,11 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
           
           if (resendError) {
             console.error('Resend error:', resendError);
-            setError(resendError.message || "Failed to send password reset email. Please contact support.");
+            if (resendError.message?.includes('redirect') || resendError.message?.includes('redirect_uri')) {
+              errorMessage = "Redirect URL not configured in Supabase. Please contact your administrator. The redirect URL must be added to: Settings → Authentication → URL Configuration → Redirect URLs";
+            } else {
+              errorMessage = resendError.message || "Failed to send password reset email. Please check your Supabase email configuration.";
+            }
           } else {
             console.log('Password reset email sent via resend method');
             setIsSuccess(true);
@@ -65,10 +76,11 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
               title: "Password reset email sent!",
               description: "Please check your email for instructions to reset your password.",
             });
+            return; // Exit early on success
           }
-        } else {
-          setError(error.message || "Failed to send password reset email");
         }
+        
+        setError(errorMessage);
       } else {
         console.log('Password reset email sent successfully');
         setIsSuccess(true);
@@ -165,7 +177,20 @@ export function ForgotPasswordForm({ onBackToLogin }: ForgotPasswordFormProps) {
           {error && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>
+                <div className="space-y-2">
+                  <p>{error}</p>
+                  <p className="text-xs mt-2">
+                    <strong>Need help?</strong> Common issues:
+                    <ul className="list-disc list-inside mt-1 space-y-1">
+                      <li>Redirect URL not configured in Supabase (Settings → Auth → URL Configuration)</li>
+                      <li>Email service not configured (Settings → Auth → SMTP Settings)</li>
+                      <li>Check spam folder - emails may be filtered</li>
+                      <li>Rate limit reached - wait a few minutes and try again</li>
+                    </ul>
+                  </p>
+                </div>
+              </AlertDescription>
             </Alert>
           )}
           
