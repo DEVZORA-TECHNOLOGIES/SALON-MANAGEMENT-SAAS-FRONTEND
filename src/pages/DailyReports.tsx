@@ -633,9 +633,32 @@ const DailyReports: React.FC = () => {
             // For sales with multiple payments, use the sales_payments data
             const salePaymentMethods = salesPayments.filter(sp => sp.sale_id === sale.id);
             salePaymentMethods.forEach(payment => {
-              const paymentMethod = payment.payment_method || 'cash';
+              // CRITICAL FIX: Normalize payment method to match breakdown keys
+              // Payment methods in database might be stored with different formats
+              let paymentMethod = (payment.payment_method || 'cash').toLowerCase().trim();
+              
+              // Handle variations of payment method names (same as tips normalization)
+              if (paymentMethod === 'mobile money' || paymentMethod === 'mobilemoney' || paymentMethod === 'momo') {
+                paymentMethod = 'mobile_money';
+              }
+              if (paymentMethod === 'bank transfer' || paymentMethod === 'banktransfer') {
+                paymentMethod = 'bank_transfer';
+              }
+              
+              // Only add to payment breakdown if the method exists in the breakdown object
               if (paymentMethod in inventoryPaymentBreakdown) {
                 inventoryPaymentBreakdown[paymentMethod as keyof typeof inventoryPaymentBreakdown] += payment.amount || 0;
+              } else {
+                // Log warning for unmapped payment methods
+                console.warn(`Inventory payment method "${payment.payment_method}" not found in payment breakdown. Adding to "other".`, {
+                  saleId: sale.id,
+                  paymentAmount: payment.amount,
+                  originalMethod: payment.payment_method,
+                  normalizedMethod: paymentMethod,
+                  availableMethods: Object.keys(inventoryPaymentBreakdown)
+                });
+                // Add unmapped payment methods to "other"
+                inventoryPaymentBreakdown.other += payment.amount || 0;
               }
             });
           } else {
@@ -769,10 +792,34 @@ const DailyReports: React.FC = () => {
           // For services with multiple payments, use the service_payments data
           const servicePaymentMethods = servicePayments.filter(sp => sp.service_id === service.id);
           servicePaymentMethods.forEach(payment => {
-            const paymentMethod = payment.payment_method || 'cash';
+            // CRITICAL FIX: Normalize payment method to match breakdown keys
+            // Payment methods in database might be stored with different formats
+            let paymentMethod = (payment.payment_method || 'cash').toLowerCase().trim();
+            
+            // Handle variations of payment method names (same as tips normalization)
+            if (paymentMethod === 'mobile money' || paymentMethod === 'mobilemoney' || paymentMethod === 'momo') {
+              paymentMethod = 'mobile_money';
+            }
+            if (paymentMethod === 'bank transfer' || paymentMethod === 'banktransfer') {
+              paymentMethod = 'bank_transfer';
+            }
+            
+            // Only add to payment breakdown if the method exists in the breakdown object
             if (paymentMethod in paymentBreakdown) {
               paymentBreakdown[paymentMethod as keyof typeof paymentBreakdown] += payment.amount || 0;
+            } else {
+              // Log warning for unmapped payment methods
+              console.warn(`Service payment method "${payment.payment_method}" not found in payment breakdown. Adding to "other".`, {
+                serviceId: service.id,
+                paymentAmount: payment.amount,
+                originalMethod: payment.payment_method,
+                normalizedMethod: paymentMethod,
+                availableMethods: Object.keys(paymentBreakdown)
+              });
+              // Add unmapped payment methods to "other"
+              paymentBreakdown.other += payment.amount || 0;
             }
+            
             // Track if service has cash payment
             if (paymentMethod === 'cash') {
               serviceHasCashPayment = true;
@@ -883,9 +930,24 @@ const DailyReports: React.FC = () => {
           // For services with multiple payments, use the service_payments data
           const servicePaymentMethods = servicePayments.filter(sp => sp.service_id === service.id);
           servicePaymentMethods.forEach(payment => {
-            const paymentMethod = payment.payment_method || 'cash';
+            // CRITICAL FIX: Normalize payment method to match breakdown keys
+            // Payment methods in database might be stored with different formats
+            let paymentMethod = (payment.payment_method || 'cash').toLowerCase().trim();
+            
+            // Handle variations of payment method names (same as tips normalization)
+            if (paymentMethod === 'mobile money' || paymentMethod === 'mobilemoney' || paymentMethod === 'momo') {
+              paymentMethod = 'mobile_money';
+            }
+            if (paymentMethod === 'bank transfer' || paymentMethod === 'banktransfer') {
+              paymentMethod = 'bank_transfer';
+            }
+            
+            // Only add to payment breakdown if the method exists in the breakdown object
             if (paymentMethod in workerData.payment_breakdown) {
               workerData.payment_breakdown[paymentMethod as keyof typeof workerData.payment_breakdown] += payment.amount || 0;
+            } else {
+              // Add unmapped payment methods to "other"
+              workerData.payment_breakdown.other += payment.amount || 0;
             }
           });
         } else {
