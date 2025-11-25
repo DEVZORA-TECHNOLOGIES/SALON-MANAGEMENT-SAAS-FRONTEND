@@ -23,6 +23,18 @@ import { secureFormSubmit, secureInput } from "@/utils/security";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileInventoryLayout } from "@/components/mobile/MobileInventoryLayout";
 
+const getLocalDateTimeInputValue = (value?: string) => {
+  const date = value ? new Date(value) : new Date();
+  const offset = date.getTimezoneOffset();
+  const localDate = new Date(date.getTime() - offset * 60000);
+  return localDate.toISOString().slice(0, 16);
+};
+
+const toISOStringFromLocalInput = (value: string | null | undefined) => {
+  if (!value) return new Date().toISOString();
+  return new Date(value).toISOString();
+};
+
 interface InventoryItem {
   id: string;
   name: string;
@@ -54,6 +66,7 @@ interface Transaction {
   reason: string | null;
   reference_number: string | null;
   created_at: string;
+  transaction_date: string;
   inventory_items: {
     id: string;
     name: string;
@@ -74,6 +87,7 @@ interface SalesTransaction {
   items_count: number;
   status: string;
   created_at: string;
+  transaction_date?: string;
   created_by: string;
   sales_items?: SalesItem[];
   sales_payments?: SalesPayment[];
@@ -106,6 +120,7 @@ interface TransactionFormData {
   reason: string;
   reference_number: string;
   item_id: string;
+  transaction_date: string;
 }
 
 interface SalesTransactionFormData {
@@ -114,6 +129,15 @@ interface SalesTransactionFormData {
   payment_method: string;
   reference_number: string;
   total_amount: string;
+  transaction_date: string;
+}
+
+interface CheckoutData {
+  customerName: string;
+  customerPhone: string;
+  paymentMethod: string;
+  referenceNumber: string;
+  transactionDate: string;
 }
 
 // Cart interfaces
@@ -225,11 +249,12 @@ export default function Inventory() {
   
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [checkoutData, setCheckoutData] = useState({
+  const [checkoutData, setCheckoutData] = useState<CheckoutData>({
     customerName: "",
     customerPhone: "",
     paymentMethod: "cash",
     referenceNumber: "",
+    transactionDate: getLocalDateTimeInputValue(),
   });
 
   const [useMultiplePayments, setUseMultiplePayments] = useState(false);
@@ -253,6 +278,7 @@ export default function Inventory() {
     reason: "",
     reference_number: "",
     item_id: "",
+    transaction_date: getLocalDateTimeInputValue(),
   });
 
   const [salesTransactionData, setSalesTransactionData] = useState<SalesTransactionFormData>({
@@ -261,6 +287,7 @@ export default function Inventory() {
     payment_method: "cash",
     reference_number: "",
     total_amount: "",
+    transaction_date: getLocalDateTimeInputValue(),
   });
   
   // Receipt dialog state
@@ -367,10 +394,10 @@ export default function Inventory() {
           *,
           inventory_items(id, name, unit_price, supplier, current_stock, category_id)
         `).order("created_at", { ascending: false }).limit(50),
-        (supabase as unknown as { from: (table: string) => { select: (columns: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: SalesTransaction[] | null; error: unknown }> } } } }).from("sales_transactions").select(`
+        (supabase as unknown as { from: (table: string) => { select: (columns: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: SalesTransaction[] | null; error: { message?: string } | null }> } } } }).from("sales_transactions").select(`
           *,
           sales_items(*)
-        `).order("created_at", { ascending: false }).limit(100),
+        `).order("transaction_date", { ascending: false }).limit(100),
         (supabase as any).from("inventory_usage").select(`
           *,
           inventory_items(id, name),
@@ -601,6 +628,7 @@ export default function Inventory() {
         reason: "",
         reference_number: "",
         item_id: "",
+        transaction_date: getLocalDateTimeInputValue(),
       });
       fetchData();
     } catch (error) {
@@ -715,6 +743,7 @@ export default function Inventory() {
         unit_price: "",
         reason: "",
         reference_number: "",
+    transaction_date: getLocalDateTimeInputValue(),
       });
 
     } catch (error) {
@@ -764,6 +793,7 @@ export default function Inventory() {
           payment_method: useMultiplePaymentsEdit ? 'multiple' : salesTransactionData.payment_method,
           reference_number: salesTransactionData.reference_number || null,
           total_amount: parseFloat(salesTransactionData.total_amount),
+          transaction_date: toISOStringFromLocalInput(salesTransactionData.transaction_date),
         })
         .eq("id", editingSalesTransaction.id);
 
@@ -811,6 +841,7 @@ export default function Inventory() {
                 payment_method: useMultiplePaymentsEdit ? 'multiple' : salesTransactionData.payment_method,
                 reference_number: salesTransactionData.reference_number || null,
                 total_amount: parseFloat(salesTransactionData.total_amount),
+                transaction_date: toISOStringFromLocalInput(salesTransactionData.transaction_date),
                 sales_payments: useMultiplePaymentsEdit ? editSalesPayments.map(p => ({
                   id: p.id,
                   sale_id: editingSalesTransaction.id,
@@ -838,6 +869,7 @@ export default function Inventory() {
         payment_method: "cash",
         reference_number: "",
         total_amount: "",
+        transaction_date: getLocalDateTimeInputValue(),
       });
       setUseMultiplePaymentsEdit(false);
       setEditSalesPayments([]);
@@ -1091,6 +1123,7 @@ export default function Inventory() {
       reason: "",
       reference_number: "",
       item_id: item.id,
+      transaction_date: getLocalDateTimeInputValue(),
     });
     setIsTransactionDialogOpen(true);
   };
@@ -1166,6 +1199,7 @@ export default function Inventory() {
       unit_price: transaction.unit_price?.toString() || "",
       reason: transaction.reason || "",
       reference_number: transaction.reference_number || "",
+      transaction_date: getLocalDateTimeInputValue(transaction.transaction_date),
     });
     setIsEditTransactionDialogOpen(true);
   };
@@ -1178,6 +1212,7 @@ export default function Inventory() {
       payment_method: sale.payment_method,
       reference_number: sale.reference_number || "",
       total_amount: sale.total_amount.toString(),
+      transaction_date: getLocalDateTimeInputValue(sale.transaction_date || sale.created_at),
     });
     
     // Check if this sale has multiple payments
@@ -1189,9 +1224,9 @@ export default function Inventory() {
     if (hasMultiplePayments) {
       try {
         // Fetch sales_payments data separately if not already loaded
-        let paymentsData = sale.sales_payments;
+        let paymentsData: SalesPayment[] = sale.sales_payments || [];
         
-        if (!paymentsData || paymentsData.length === 0) {
+        if (paymentsData.length === 0) {
           console.log('Fetching sales_payments for sale:', sale.id);
           const { data: payments, error } = await supabase
             .from("sales_payments" as any)
@@ -1203,7 +1238,7 @@ export default function Inventory() {
             console.error("Error fetching sales_payments:", error);
             paymentsData = [];
           } else {
-            paymentsData = payments || [];
+            paymentsData = (payments as unknown as SalesPayment[] | null) || [];
             console.log('Fetched sales_payments:', paymentsData);
           }
         }
@@ -1629,6 +1664,20 @@ export default function Inventory() {
         throw new Error(data?.error || 'Checkout failed');
       }
 
+      if (data.sale_id && checkoutData.transactionDate) {
+        const targetTransactionDate = toISOStringFromLocalInput(checkoutData.transactionDate);
+        const { error: transactionDateError } = await supabase
+          .from("sales_transactions" as any)
+          .update({ transaction_date: targetTransactionDate })
+          .eq("id", data.sale_id);
+
+        if (transactionDateError) {
+          console.error("Error updating sale transaction date:", transactionDateError);
+        } else {
+          console.log("✅ Sale transaction date set to:", targetTransactionDate);
+        }
+      }
+
       // If using multiple payments, save the payment methods
       if (useMultiplePayments && checkoutPayments.length > 0 && data.sale_id) {
         try {
@@ -1666,6 +1715,7 @@ export default function Inventory() {
         customerPhone: "",
         paymentMethod: "cash",
         referenceNumber: "",
+        transactionDate: getLocalDateTimeInputValue(),
       });
       setUseMultiplePayments(false);
       setCheckoutPayments([]);
@@ -1987,6 +2037,7 @@ export default function Inventory() {
                 reason: "",
                 reference_number: "",
                 item_id: "",
+                transaction_date: getLocalDateTimeInputValue(),
               });
               setIsTransactionDialogOpen(true);
             }}
@@ -2496,7 +2547,9 @@ export default function Inventory() {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                           <div className="flex items-center gap-2">
                             <Calendar className="h-4 w-4 text-medium-gray" />
-                            <span className="text-sm font-medium text-dark-gray">{formatDate(sale.created_at)}</span>
+                            <span className="text-sm font-medium text-dark-gray">
+                              {formatDate(sale.transaction_date || sale.created_at)}
+                            </span>
                           </div>
                           <div className="flex items-center gap-2">
                             <CreditCard className="h-4 w-4 text-medium-gray" />
@@ -3728,6 +3781,24 @@ export default function Inventory() {
                     />
                   </div>
 
+                  <div className="space-y-3">
+                    <Label htmlFor="edit_transaction_date" className="text-base font-semibold text-dark-gray">
+                      Sale Date & Time *
+                    </Label>
+                    <Input
+                      id="edit_transaction_date"
+                      type="datetime-local"
+                      value={salesTransactionData.transaction_date}
+                      max={getLocalDateTimeInputValue()}
+                      onChange={(e) => setSalesTransactionData({ ...salesTransactionData, transaction_date: e.target.value })}
+                      className="border-2 border-primary/20 focus:border-primary/50 h-12 text-base"
+                      required
+                    />
+                    <p className="text-sm text-medium-gray">
+                      Backdate or adjust this sale so reports reflect the correct day.
+                    </p>
+                  </div>
+
                   {/* Summary */}
                   {editingSalesTransaction && (
                     <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
@@ -4170,6 +4241,24 @@ export default function Inventory() {
                     placeholder="Enter phone number"
                     className="h-11"
                   />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="transactionDate" className="text-sm font-medium">
+                    Sale Date & Time *
+                  </Label>
+                  <Input
+                    id="transactionDate"
+                    type="datetime-local"
+                    value={checkoutData.transactionDate}
+                    max={getLocalDateTimeInputValue()}
+                    onChange={(e) => setCheckoutData({ ...checkoutData, transactionDate: e.target.value })}
+                    className="h-11"
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Choose the actual day this sale belongs to (helpful for backdating).
+                  </p>
                 </div>
               </CardContent>
             </Card>

@@ -25,6 +25,7 @@ interface SalesTransaction {
   items_count: number;
   status: string;
   created_at: string;
+  transaction_date?: string | null;
   created_by: string;
   sales_items?: SalesItem[];
 }
@@ -39,6 +40,7 @@ interface InventoryTransaction {
   reason: string | null;
   reference_number: string | null;
   created_at: string;
+  transaction_date?: string | null;
   inventory_items: {
     id: string;
     name: string;
@@ -326,7 +328,11 @@ export function SalesReceiptDialog({ isOpen, onClose, transaction, salesTransact
                 Date:
               </span>
               <span className="text-sm">
-                {formatDate((isSalesTransaction ? salesTransaction?.created_at : transaction?.created_at) || '')}
+                {formatDate(
+                  (isSalesTransaction
+                    ? salesTransaction?.transaction_date || salesTransaction?.created_at
+                    : transaction?.transaction_date || transaction?.created_at) || ''
+                )}
               </span>
             </div>
           </div>

@@ -176,7 +176,7 @@ const DailyReports: React.FC = () => {
           servicePayments = payments || [];
         }
       }
-      
+
       // CRITICAL: Fetch tips BEFORE processing service payments to exclude tips from service payments
       // This prevents tips from being counted as service payments
       // NOTE: We also check for orphaned tips (tips that were in service_payments but deleted from tips table)
@@ -499,9 +499,9 @@ const DailyReports: React.FC = () => {
       // Fetch expenses for the selected date
       const { data: expenses, error: expensesError } = await supabase
         .from('expenses' as any)
-        .select('id, name, amount, category, created_at')
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString());
+        .select('id, name, amount, category, expense_date, created_at')
+        .eq('expense_date', selectedDateStr)
+        .order('expense_date', { ascending: false });
 
       if (expensesError) {
         console.error('Error fetching expenses:', expensesError);
@@ -509,13 +509,18 @@ const DailyReports: React.FC = () => {
       }
 
       // Fetch inventory sales for the selected date
+      const transactionRangeFilter = [
+        `and(transaction_date.gte.${startOfDay.toISOString()},transaction_date.lte.${endOfDay.toISOString()})`,
+        `and(transaction_date.is.null,created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`
+      ].join(',');
+
       const { data: inventorySales, error: inventorySalesError } = await supabase
         .from('sales_transactions' as any)
-        .select('id, customer_name, total_amount, payment_method, items_count, created_at')
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString())
+        .select('id, customer_name, total_amount, payment_method, items_count, transaction_date, created_at')
+        .or(transactionRangeFilter)
         .eq('status', 'completed')
-        .order('created_at');
+        .order('transaction_date', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false });
 
       if (inventorySalesError) {
         console.error('Error fetching inventory sales:', inventorySalesError);
@@ -828,9 +833,9 @@ const DailyReports: React.FC = () => {
           });
         } else {
           // For single payment method services
-          const paymentType = service.payment_type || 'cash';
-          if (paymentType in paymentBreakdown) {
-            paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
+        const paymentType = service.payment_type || 'cash';
+        if (paymentType in paymentBreakdown) {
+          paymentBreakdown[paymentType as keyof typeof paymentBreakdown] += service.service_price;
           }
           // Track if service has cash payment
           if (paymentType === 'cash') {
