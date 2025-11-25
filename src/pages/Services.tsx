@@ -244,7 +244,8 @@ export default function Services() {
             customers:customer_id (name, email, phone),
             workers:staff_member_id (name, commission_rate)
           `)
-          .order("created_at", { ascending: false }),
+          .order("date_time", { ascending: false, nullsLast: true }) //main order
+          .order("created_at", { ascending: false }), // tie-breaker
         supabase.from("customers").select("*").order("name"),
         supabase.from("workers").select("*").order("name"),
         supabase.from("inventory_items").select("*").order("name"),
